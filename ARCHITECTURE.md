@@ -27,6 +27,7 @@ cp-web/
 ├── PRD.md
 ├── package.json
 ├── package-lock.json
+├── tests/smoke.test.ts
 └── apps/web/
     ├── package.json
     ├── index.html
@@ -47,9 +48,9 @@ cp-web/
 - React 19、TypeScript 6、Vite 8、ESLint 10 已列入前端 manifest；此處描述宣告版本，非執行環境驗證。
 - main.tsx 使用 createRoot 與 StrictMode 掛載 App；App.tsx 為 Vite 範例頁面及計數器，尚無 EDA 功能。
 - TypeScript 設定區分瀏覽器程式與 Node 建置設定，根 tsconfig 引用兩者；Vite base 為 /cp-web；ESLint 檢查 TS/TSX 與 React Hooks。
-- 根 dev/build 腳本委派前端；前端 build 為 tsc -b && vite build，另有 lint、preview，無 test 腳本。
+- 根目錄使用 Vitest 5 執行測試。根 dev/build 腳本委派前端；前端 build 為 tsc -b && vite build，另有 lint、preview，無 test 腳本。
 - deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。這不是 NestJS 後端部署，也未設定 PR 專用測試流程。
-- apps/server、packages、tests 尚未建立；NestJS、PixiJS、Three.js、decimal.js、Vitest、Playwright 尚未導入。
+- apps/server、packages 尚未建立；NestJS、PixiJS、Three.js、decimal.js、Playwright 尚未導入。
 
 ## 3. 預計 Monorepo 結構
 
@@ -183,7 +184,11 @@ SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agen
 
 驗證層次：file-format 檢查格式與版本；domain-model 檢查結構及引用；geometry-core 檢查幾何有效性；constraint-engine 檢查尺寸一致性；application-core 統一控制提交。SPEC 映射規則尚待確認，不等同 Footprint 檔案解析。前端不得信任未驗證的 API 結果；後端亦不得僅依賴前端驗證。匯出從正式模型讀取，不能從 Renderer 反推。格式版本、未知欄位、相容性、單位轉換及錯誤政策 TBD。
 
-## 10. 測試策略（預計）
+## 10. 測試策略
+
+目前僅有 `tests/smoke.test.ts`，驗證 TypeScript 測試可在無 DOM 的 Node.js 環境執行。Vitest 使用預設探索規則，未來可在 `packages/*` 內放置 `*.test.ts` 或 `*.spec.ts`。執行測試不包含 TypeScript 型別檢查。
+
+下表為後續測試規劃。
 
 | 層級 | 建議工具 | 驗證重點 |
 |---|---|---|
@@ -195,7 +200,7 @@ SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agen
 
 對應 PRD AC-001～013：模型及幾何對應 001/002；2D、清單、Zoom、Hit Test 對應 003～006；Dimension/Constraint 對應 007～009；歷史對應 010；I/O、3D、SPEC 對應 011～013。測試數值與效能門檻須在規格確認後制定，不自行假設。
 
-現有可用指令為 npm run build、npm run lint --workspace=apps/web；目前無 test 腳本。未來 CI 應在 PR 執行型別檢查、lint、單元及必要整合/E2E，並檢查模組依賴方向；目前尚未建立該機制，不代表已通過。
+從根目錄執行 `npm ci` 後，用 `npm test` 執行全部測試一次，失敗時回傳非零結束碼。開發時用 `npm run test:watch` 監看變更。另用 `npm run build` 和 `npm run lint --workspace=apps/web` 驗證前端。未來 CI 應在 PR 執行型別檢查、lint、單元及必要整合/E2E，並檢查模組依賴方向；目前尚未建立該機制，不代表已通過。
 
 ## 11. 待確認架構決策與技術風險
 
