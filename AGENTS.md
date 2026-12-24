@@ -7,7 +7,7 @@
 cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需求見 `PRD.md`。
 
 - 根目錄使用 npm Workspaces，涵蓋 `apps/*` 與 `packages/*`。目前只有 `apps/web`，採用 TypeScript、React、Vite 與 ESLint，仍為範例介面。
-- NestJS、PixiJS、Three.js、decimal.js、Vitest 與 Playwright 尚在規劃中。開發前請核對根目錄及相關工作區的 `package.json`。
+- 根目錄已導入 Vitest。NestJS、PixiJS、Three.js、decimal.js 與 Playwright 尚在規劃中。開發前請核對根目錄及相關工作區的 `package.json`。
 
 ## 修改範圍與授權
 
@@ -43,7 +43,9 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 
 - 開發伺服器用 `npm run dev`，預覽建置結果用 `npm run preview --workspace=apps/web`。
 - 建置用 `npm run build`，會在前端執行 `tsc -b && vite build`。
-- 靜態檢查用 `npm run lint --workspace=apps/web`。目前根目錄與前端均無 `test` 腳本。
+- 靜態檢查用 `npm run lint --workspace=apps/web`。
+- 用 `npm test` 在 Node.js 環境執行全部測試一次，失敗時回傳非零結束碼。開發時用 `npm run test:watch` 監看變更。
+- Vitest 自動探索 `tests/` 與未來 `packages/*` 下的 `*.test.ts`、`*.spec.ts`。目前僅有 TypeScript 冒煙測試。
 
 功能完成後執行相關建置、靜態檢查與測試。以繁體中文回報變更、執行指令與結果。驗證機制尚未建立、未執行或失敗時，須說明原因，不得宣稱通過。
 
