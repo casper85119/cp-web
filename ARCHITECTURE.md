@@ -1,0 +1,217 @@
+# CP Web — 系統架構設計
+
+- 版本：0.1.0（Draft，待人工審查）
+- 日期：2026-12-24
+- 需求基準：[PRD.md](PRD.md) 0.2.0；開發規範：[AGENTS.md](AGENTS.md)
+- 現況基準：main，commit `d99f02f332ad8cc1993438191356c0dc3720f4ed`
+
+本文以「已實作」描述可由儲存庫確認的內容；「預計」描述目標架構及建議責任邊界；「TBD」表示尚須人工確認。本文不新增產品需求、不代表功能已完成，也不授權安裝套件或提前實作。若與 PRD 或 AGENTS 衝突，應停止相關設計並依 PRD 第 11 節確認。
+
+## 1. 架構目標與原則
+
+- 支援瀏覽器 EDA Footprint 繪製、尺寸約束、檢查、2D/3D 預覽、I/O 與 SPEC 自動建立。
+- Domain Model 是正式業務資料的唯一可信來源；畫布、清單及場景皆為投影。
+- 核心模型、幾何與約束不依賴瀏覽器、React、NestJS 或渲染函式庫，可獨立測試並供前後端共用。
+- 重要資料修改經 Application Command，相關變更以一致的交易處理；驗證失敗不得留下部分修改。
+- 高精度資料與顯示數值分離；外部資料與 AI 結果須經驗證。
+- 依 PRD 第 8 節逐步驗證與實作，不為尚未確認的功能建立不必要抽象。
+
+## 2. 目前實際架構（已實作）
+
+根目錄 npm Workspaces 涵蓋 apps/*、packages/*，目前僅 apps/web 存在。
+
+```text
+cp-web/
+├── .github/workflows/deploy.yml
+├── AGENTS.md
+├── PRD.md
+├── package.json
+├── package-lock.json
+└── apps/web/
+    ├── package.json
+    ├── index.html
+    ├── vite.config.ts
+    ├── eslint.config.js
+    ├── tsconfig.json
+    ├── tsconfig.app.json
+    ├── tsconfig.node.json
+    ├── public/
+    └── src/
+        ├── main.tsx
+        ├── App.tsx
+        ├── App.css
+        ├── index.css
+        └── assets/
+```
+
+- React 19、TypeScript 6、Vite 8、ESLint 10 已列入前端 manifest；此處描述宣告版本，非執行環境驗證。
+- main.tsx 使用 createRoot 與 StrictMode 掛載 App；App.tsx 為 Vite 範例頁面及計數器，尚無 EDA 功能。
+- TypeScript 設定區分瀏覽器程式與 Node 建置設定，根 tsconfig 引用兩者；Vite base 為 /cp-web；ESLint 檢查 TS/TSX 與 React Hooks。
+- 根 dev/build 腳本委派前端；前端 build 為 tsc -b && vite build，另有 lint、preview，無 test 腳本。
+- deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。這不是 NestJS 後端部署，也未設定 PR 專用測試流程。
+- apps/server、packages、tests 尚未建立；NestJS、PixiJS、Three.js、decimal.js、Vitest、Playwright 尚未導入。
+
+## 3. 預計 Monorepo 結構
+
+以下是規劃，不是現有目錄；本次僅新增本文。
+
+```text
+cp-web/
+├── apps/
+│   ├── web/
+│   └── server/
+├── packages/
+│   ├── domain-model/
+│   ├── geometry-core/
+│   ├── constraint-engine/
+│   ├── application-core/
+│   ├── interaction/
+│   ├── renderer-2d/
+│   ├── renderer-3d/
+│   ├── file-format/
+│   └── shared/
+├── tests/
+│   ├── integration/
+│   └── e2e/
+├── AGENTS.md
+├── PRD.md
+├── ARCHITECTURE.md
+└── package.json
+```
+
+## 4. Module 職責與責任邊界（預計）
+
+| Module | 職責 | 不負責 |
+|---|---|---|
+| apps/web | React 工作區、分頁、選單、Object List、Filter、屬性介面、狀態列；組裝核心與 Renderer、API 呼叫 | 自行求解約束或直接修改正式幾何 |
+| apps/server | NestJS API、SPEC 解析服務與外部服務整合；重用核心驗證 | UI、場景狀態；未確認的儲存與權限設計 |
+| domain-model | Footprint、Object、Component、Dimension、識別與關聯、正式屬性及結構不變條件 | UI 狀態、求解、檔案格式、歷史管理 |
+| geometry-core | Line、Arc、Shape 幾何建立、量測、交點、距離、邊界等純運算與幾何驗證 | 使用者操作、約束策略、正式資料提交 |
+| constraint-engine | 分析 Dimension 關聯、受影響物件、求解候選變更與衝突診斷 | UI、歷史管理、直接提交正式資料 |
+| application-core | Use Case、Command、驗證協調、交易提交、Undo/Redo、提供一致的唯讀資料投影 | DOM、PixiJS、Three.js、外部 API 實作 |
+| interaction | 選取、Hit Test 協調、操作模式、輸入與暫時預覽；將意圖交給 Command | 正式資料所有權、約束求解、具體渲染 |
+| renderer-2d | PixiJS Adapter、2D 幾何與 Dimension 顯示、視角轉換、圖形快取與資源釋放 | 正式資料修改、業務選取規則 |
+| renderer-3d | Three.js Adapter、3D 預覽與場景資源；依已確認規則投影模型 | 將場景 mesh 作為正式幾何；自行決定高度等規格 |
+| file-format | 匯入匯出、格式解析、版本轉換、序列化及格式驗證 | 直接提交匯入資料、SPEC AI 推論 |
+| shared | 無業務語意的共用型別、工具與必要數值基礎設施 | 成為任意模組的集合或反向依賴核心 |
+
+Domain Model 預計涵蓋 Outline、Lead、Land、Board；Rectangle、Circle、Oblong、DShape 的 Line/Arc 組成遵循 PRD 3.1。識別需能穩定引用 Object/Component，但 ID 格式、群組與陣列結構仍 TBD。Dimension 的約束參數與標註位置分離。顯示及鎖定是產品要求；其持久化、繼承及操作語意仍待確認。3D 幾何生成若有可共用的純幾何邏輯，應與 Three.js Adapter 分離；具體位置待生成規則確認。
+
+## 5. 依賴方向（預計）
+
+下表為建議允許的直接內部依賴上限，不要求每個依賴都實作。箭頭表示 import 方向，非資料流。
+
+| Module | 可依賴 |
+|---|---|
+| shared | 無 |
+| domain-model | shared |
+| geometry-core | domain-model、shared |
+| constraint-engine | geometry-core、domain-model、shared |
+| file-format | geometry-core、domain-model、shared |
+| application-core | constraint-engine、geometry-core、domain-model、file-format、shared |
+| interaction | application-core、geometry-core、domain-model、shared |
+| renderer-2d | geometry-core、domain-model、shared |
+| renderer-3d | geometry-core、domain-model、shared |
+| apps/web | 上述 packages（按需） |
+| apps/server | application-core、file-format、constraint-engine、geometry-core、domain-model、shared |
+
+禁止反向或循環依賴；packages 不依賴 apps，兩個 apps 不互相 import，兩個 Renderer 不互相依賴，核心不依賴 interaction 或 Renderer。interaction 不直接依賴具體 Renderer；由 web 組裝視角轉換與輸入介面。跨模組只透過公開介面，不跨越私有實作。共用契約應放在實際擁有該語意的下層模組，而非一律搬入 shared。前後端通訊契約與傳輸格式 TBD。
+
+## 6. 使用者操作與資料流（預計）
+
+```mermaid
+flowchart TD
+    UI["React UI / Canvas 輸入"] --> I["Interaction：操作意圖"]
+    I --> A["Application Command"]
+    A --> G["Geometry / Constraint 驗證"]
+    G --> V{"驗證成功？"}
+    V -->|否| E["回報診斷，不提交"]
+    V -->|是| D["Domain Model 一致提交"]
+    D --> P["唯讀資料投影"]
+    P --> R2["2D Renderer"]
+    P --> R3["3D Renderer"]
+    P --> L["Object List / 屬性介面"]
+    A --> H["交易歷史"]
+```
+
+圖中歷史只記錄成功且屬於歷史範圍的交易，與正式提交保持一致。選單、屬性編輯及清單也可直接送出 Command；畫布輸入先經 interaction 解讀。Renderer 以穩定識別對應圖形，收到提交結果後更新或重建投影，不反向寫入模型。Undo/Redo 走相同投影更新路徑。
+
+選取、hover、Zoom、操作模式及未完成繪圖預覽屬操作或視圖狀態，原則上不改正式幾何。清單與畫布共用選取狀態；Filter 與分頁的作用範圍、持久化及歷史語意待確認。Hit Test 可由視圖提供候選識別，再由 interaction 與 geometry-core 依正式幾何及已確認規則判定；容許範圍、優先順序與空間索引 TBD。
+
+## 7. 高精度數值與渲染邊界（預計）
+
+- 正式幾何座標、長度、尺寸與運算使用精確十進位策略；decimal.js 為 PRD 建議選型，尚未安裝。數值型別的共用方式待 PoC。
+- 不先用 Number 解析高精度輸入再轉 Decimal。PRD 建議十進位字串交換及持久化；這是方向，不是已定案的 schema。若需相容高精度 JSON Number，評估 lossless-json。
+- Renderer 邊界才將正式數值轉為顯示用 Number，並套用視角轉換。顯示結果、像素、mesh 與快取不得回寫覆蓋正式資料。
+- 指標位置可由視角反轉換產生候選輸入，再依待確認的座標、吸附及精度規則建立正式值；不得直接將畫布圖形的位置當作正式座標。
+- 十進位運算不代表所有弧線、角度或交點皆可有限位精確表示；須確認中間運算精度、容差與捨入時機。
+- 座標原點、軸向、單位、角度表示、精度位數、捨入與格式化規則均 TBD。
+
+## 8. Dimension、Constraint Engine 與 Undo/Redo（預計）
+
+Dimension 保存關聯 Object/Component 的識別與約束參數，顯示位置獨立。Linear Dimension 支援單物件尺寸及物件間距；Leader Dimension 對應 Arc 的半徑或直徑，細節遵循 PRD 3.2 的待確認事項。
+
+修改流程：
+1. Command 接收尺寸修改意圖，讀取當前模型及相關約束。
+2. Constraint Engine 分析直接與間接關聯（例如 A-B 與 B-C），產生候選幾何變更及診斷。
+3. Geometry Core 驗證候選幾何；Constraint Engine 檢查其他既有 Dimension 是否仍成立。
+4. 成功才由 application-core 一致提交 Dimension 與所有受影響幾何；衝突或無法確認的結果不應默默覆蓋其他尺寸。
+5. 對應的歷史交易必須能完整還原與重做所有相關資料，並同步更新畫布與清單。
+
+欠約束、多解、過度約束、無解、鎖定物件、刪除引用及循環關聯須有測試與明確診斷；求解演算法、固定基準、優先順序、衝突時是否允許人工解除約束均 TBD。
+
+Undo/Redo 的責任在 application-core，而非 Renderer。可評估差異紀錄、可逆 Command 或快照；尚不選定歷史資料結構。需保證重做不因重新求解而意外改變已確認結果。歷史上限、操作合併、失敗操作紀錄、分頁隔離、儲存與載入後的歷史處理仍待確認。重要 Command 從初期設計即考量交易邊界，即使完整 Undo/Redo 依 PRD Phase 3 實作。
+
+## 9. SPEC 解析、I/O 與資料驗證（預計）
+
+```mermaid
+flowchart TD
+    S["SPEC 上傳"] --> X["Server 解析服務"]
+    X --> C["候選規格資料與診斷"]
+    F["Footprint 匯入"] --> M["file-format 解析"]
+    C --> T["規格映射與候選模型"]
+    M --> T
+    T --> V["結構、引用、數值、幾何與約束驗證"]
+    V -->|未通過| Q["回報錯誤 / 修正候選"]
+    Q --> V
+    V -->|通過| A["Application Command"]
+    A --> D["正式 Domain Model"]
+    D --> O["file-format 匯出"]
+```
+
+SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agent、支援格式、解析方法、信心度、來源追蹤及人工確認時機仍 TBD。候選資料與正式模型隔離；保留來源與診斷為建議方向，不定義欄位格式。資料缺漏、矛盾、模糊或單位不明不得擅自補成正式尺寸。
+
+驗證層次：file-format 檢查格式與版本；domain-model 檢查結構及引用；geometry-core 檢查幾何有效性；constraint-engine 檢查尺寸一致性；application-core 統一控制提交。SPEC 映射規則尚待確認，不等同 Footprint 檔案解析。前端不得信任未驗證的 API 結果；後端亦不得僅依賴前端驗證。匯出從正式模型讀取，不能從 Renderer 反推。格式版本、未知欄位、相容性、單位轉換及錯誤政策 TBD。
+
+## 10. 測試策略（預計）
+
+| 層級 | 建議工具 | 驗證重點 |
+|---|---|---|
+| Unit | Vitest | 模型引用、Line/Arc、Shape 組成、精度、約束衝突、Command 交易、I/O |
+| Integration | Vitest / NestJS Testing | Command 至模型及投影、關聯尺寸修改與還原、匯入匯出 round-trip、SPEC 驗證、API |
+| E2E | Playwright | 繪製、選取、Zoom、Object List、Dimension、Undo/Redo、匯入匯出與 SPEC |
+| Regression | 上述工具 | 已確認的幾何輸入與預期結果、曾發生的錯誤、精度邊界 |
+| Performance | PoC 後確認 | 大量 Object/Component、Hit Test、畫布更新、求解延遲、歷史記憶體 |
+
+對應 PRD AC-001～013：模型及幾何對應 001/002；2D、清單、Zoom、Hit Test 對應 003～006；Dimension/Constraint 對應 007～009；歷史對應 010；I/O、3D、SPEC 對應 011～013。測試數值與效能門檻須在規格確認後制定，不自行假設。
+
+現有可用指令為 npm run build、npm run lint --workspace=apps/web；目前無 test 腳本。未來 CI 應在 PR 執行型別檢查、lint、單元及必要整合/E2E，並檢查模組依賴方向；目前尚未建立該機制，不代表已通過。
+
+## 11. 待確認架構決策與技術風險
+
+| TBD | 風險與後續確認 |
+|---|---|
+| 座標、單位、精度、捨入、容差 | 影響全部幾何與 I/O；先定義規則及測試向量，再實作核心 |
+| Object/Shape/Arc、Land Layer、命名、群組及陣列 | 影響引用穩定性、清單與批次操作；確認 PRD 3.1/3.5 |
+| Dimension 語意、固定基準與求解演算法 | 多解、衝突、循環關聯；以小型案例 PoC 比較策略 |
+| Undo/Redo 範圍及歷史管理 | 大量關聯物件造成記憶體或不完整還原；比較交易紀錄方式 |
+| Hit Test、Zoom、Filter、鎖定、分頁及選取規則 | UI 與正式資料可能混淆；確認狀態歸屬及互動語意 |
+| 3D 生成與資料來源 | 2D 資料不足以推導高度、材料；不可自行補值 |
+| I/O 格式與版本 | 精度遺失、相容性；先定義格式及 round-trip 驗收 |
+| SPEC 解析及人工確認 | AI 誤判、來源不明；候選隔離與驗證，不擅定解析規則 |
+| 前後端資料所有權與同步 | 多文件、並行編輯、API、儲存、使用者及權限尚未定義；唯一可信來源原則不等同已決定伺服器或瀏覽器為持久化權威 |
+| 效能及渲染資源 | 大量圖形、React 重繪、GPU 資源與求解延遲；評估批次更新、索引及資源生命週期 |
+| 工具鏈及部署 | ESM/CJS、Workspace exports、瀏覽器/Node 相容性、後端部署與 PR CI 需另行確認 |
+| PRD 階段與交易設計 | Phase 2 已有 Dimension 修改、Phase 3 才完整 Undo/Redo；初期須預留一致交易邊界，具體階段驗收待人工確認 |
+
+目前未發現必須直接修改 PRD 或 AGENTS 的明確矛盾。上述為未決事項及階段銜接風險，不視為新增需求。各項決策應經人工確認，必要時依 PRD 第 11 節更新規格與本文，再進入實作。
