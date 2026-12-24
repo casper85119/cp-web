@@ -1,0 +1,657 @@
+# CP Web — Product Requirements Document (PRD)
+
+- 文件版本：0.2.0
+- 狀態：Draft / 初步需求輪廓（已納入 Demo_1 介面參考）
+- 建立日期：2026-12-24
+- 產品定位：雲端版 EDA Footprint 繪製、檢查與規格解析工具（專案代稱：CP Web）
+- 專案資料夾／Repository 名稱：`cp-web`
+- 參考資料：`Demo_1.webp`（FPK Component Printer 介面截圖）
+- 備註：本文件整理目前已知需求及 Demo_1 可直接觀察到的介面資訊。無法由單張截圖確定的行為以 TBD 標記，不視為已確認規格。
+
+---
+
+## 1. 產品概述
+
+### 1.1 產品目標
+
+開發一套可於瀏覽器使用的雲端 EDA 軟體，初期聚焦於 Footprint 的繪製、尺寸定義、檢查、輸入／輸出，以及根據使用者提供的規格書（SPEC）自動建立 Footprint。
+
+系統需具備精密幾何運算能力，並確保幾何資料在建立、修改、儲存、讀取及輸出過程中維持一致。
+
+### 1.2 核心目標
+
+1. 以 Object 模型表示 Footprint 的基本圖形及其組成線段／弧線。
+2. 以 Dimension 描述圖形尺寸及物件間距，並支援修改尺寸後更新關聯幾何。
+3. 提供 2D Canvas 進行繪製、選取及進階互動。
+4. 提供 3D Canvas 預覽零件模型。
+5. 提供 Object List 管理畫布物件。
+6. 支援 Zoom、Undo／Redo。
+7. 支援 Footprint 資料匯入及匯出。
+8. 支援解析 SPEC，並依規則自動建立 Object 與 Dimension。
+
+### 1.3 初期範圍
+
+本文件列出的功能為產品初步範圍。各功能的詳細操作規則、幾何定義、精度、錯誤處理及驗收數值，將於後續需求階段補充。
+
+---
+
+## 2. 名詞定義
+
+| 名詞 | 定義 |
+|---|---|
+| Footprint | PCB 元件在電路板上的封裝圖形及相關資料 |
+| Object | Footprint 中的基本物件類型，例如 Outline、Lead、Land、Board |
+| Component | 組成 Object 的基本幾何元素，例如 Line、Arc |
+| Geometry | 幾何資料本身，與畫面上的 Renderer 顯示物件分離 |
+| Dimension | 描述單一物件尺寸或物件間距的尺寸標註及其關聯 |
+| Linear Dimension | 線性尺寸標註 |
+| Leader Dimension | 半徑或直徑等弧線相關尺寸標註 |
+| 2D Canvas | 繪製及操作 Footprint 的二維畫布 |
+| 3D Canvas | 預覽 Footprint 三維模型的畫布 |
+| SPEC | 使用者提供的零件規格書 |
+| Constraint | Dimension 對幾何資料形成的尺寸約束 |
+| Hit Test | 判斷滑鼠或指標位置命中了哪個畫布物件或幾何元素 |
+
+---
+
+## 3. 功能需求
+
+### 3.1 Object
+
+#### 3.1.1 概述
+
+系統需提供不同類型的 Object。每個 Object 均可選擇基本圖形形狀，並由 Line／Arc Component 組成。
+
+#### 3.1.2 Object 類型
+
+| Object 類型 | 說明 |
+|---|---|
+| Outline | 零件外觀輪廓 |
+| Lead | 零件接腳 |
+| Land | 焊盤；通常包含多層圖形，例如 Top、Bottom、Soldermask 等 |
+| Board | 版邊 |
+
+Land 的圖層種類、圖層屬性、繪製規則及各層之間的關係尚待補充。
+
+#### 3.1.3 基本圖形
+
+| Shape | 組成 Component |
+|---|---|
+| Rectangle | 2 條垂直直線 + 2 條水平直線 |
+| Circle | 1 個 Arc |
+| Oblong | 2 條直線 + 2 個 Arc |
+| DShape | 3 條直線 + 1 個 Arc |
+
+#### 3.1.4 初步需求
+
+- 每個 Object 可選擇支援的 Shape。
+- Shape 由 Line／Arc 等基本幾何元素構成。
+- Object 必須具備可識別的類型及名稱。
+- Object 的幾何資料應與畫布 Renderer 分離。
+- Object 應可被 Object List 管理。
+- Object 應支援顯示狀態及鎖定狀態。
+- Object 的移動、複製、反編輯等進階操作列為後續擴充。
+
+#### 3.1.5 待確認
+
+- 各 Object 類型允許使用哪些 Shape。
+- Shape 的起點、方向、座標基準及旋轉定義。
+- Arc 的角度、方向、圓心及端點表示方式。
+- Object 是否允許包含多個封閉或非封閉輪廓。
+- Land 多層圖形的資料結構及圖層規則。
+- Object 命名規則、唯一性及預設名稱。
+- Object 間是否允許父子階層及群組。
+
+### 3.2 Dimension
+
+#### 3.2.1 概述
+
+Dimension 用於標示基本圖形的尺寸。使用者可選擇 Object 的 Component 建立尺寸關聯，並可修改尺寸數值。
+
+修改某個 Dimension 時，系統需在不破壞其他既有 Dimension 的前提下，合理地調整相關幾何資料。
+
+#### 3.2.2 Linear Dimension
+
+- Demo_1 中用於標示尺寸的ㄇ字型線段。
+- 可標示單一 Object 的尺寸。
+- 可標示兩個 Object 之間的距離。
+- 使用者可選擇相關 Object／Component。
+- 可修改尺寸數值，並更新相關幾何。
+
+#### 3.2.3 Leader Dimension
+
+- Demo_1 中用於標示半徑、直徑的直線段。
+- 可設定於 Circle、Oblong、DShape 的 Arc 上。
+- 應能識別所標示的弧線及其對應幾何資料。
+
+#### 3.2.4 關聯與約束需求
+
+- Dimension 必須保存其關聯 Object／Component 的識別資訊。
+- Dimension 的顯示位置與實際約束參數應分開處理。
+- 修改 Dimension 時，不得無條件覆蓋其他既有 Dimension。
+- 若多個 Dimension 形成衝突或無法滿足的約束，系統需能辨識並回報。
+- Dimension 修改應可納入 Undo／Redo。
+
+#### 3.2.5 待確認
+
+- Linear Dimension 支援的尺寸類型：水平、垂直、斜向、總長、中心距等。
+- 尺寸標註的方向、偏移、文字位置及箭頭規則。
+- Leader Dimension 的半徑／直徑表示規則。
+- 尺寸精度、單位、四捨五入及顯示格式。
+- 多重約束的優先順序及衝突處理方式。
+- 當約束不足以唯一決定幾何變化時，如何選擇移動方向或固定基準。
+- 刪除或修改被 Dimension 引用的 Component 時的處理方式。
+- Dimension 是否可鎖定、隱藏或設為參考尺寸（Reference Dimension）。
+
+### 3.3 2D Canvas
+
+#### 3.3.1 概述
+
+2D Canvas 為主要繪圖區域，對應 Demo_1 左側區塊。
+
+#### 3.3.2 Demo_1 可觀察到的介面資訊
+
+- Canvas 同時呈現多種顏色／線型的幾何輪廓、尺寸輔助線、尺寸文字及引線標註。
+- 截圖可見一組規則排列的多列多欄圓形圖形，並有文字標籤；Object List 中亦可見 Array 與數量摘要，顯示系統至少需要考慮陣列型物件的表達方式。
+- 圖面周圍可見水平及垂直方向的尺寸標註，尺寸文字可能包含主要尺寸、括號內參考值及其他數值；其精確意義及顯示規則待確認。
+- 圖面左上方可見多條指向同一局部區域的 Leader 標註，旁邊有直徑符號及數值。
+- 截圖同時呈現不同顏色的輪廓與標註，但各顏色代表的 Object 類型、Layer、選取狀態或尺寸狀態無法僅憑圖片判定。
+
+#### 3.3.3 初期需求
+
+- 顯示 Footprint 的 Object。
+- 顯示 Linear Dimension 與 Leader Dimension。
+- 支援基本圖形繪製。
+- 支援點擊測試（Hit Test）。
+- 支援畫布縮放。
+- 支援使用者與畫布物件的互動。
+- 與 Object List、Dimension 資料及屬性編輯介面同步。
+
+#### 3.3.4 後續擴充
+
+- Object 反編輯。
+- Object 移動。
+- Object 複製。
+- 更進階的選取、拖曳及編輯操作。
+
+#### 3.3.5 待確認
+
+- 繪圖工具及繪製流程。
+- 陣列型 Object 的定義、排列方式、命名規則及是否以單一父物件管理多個子物件。
+- Canvas 中各顏色、線型及文字樣式的語意。
+- 尺寸文字中主要值、括號值及其他輔助值的意義。
+- 單選、多選、框選及取消選取規則。
+- Hit Test 容許範圍是否隨 Zoom 改變。
+- 重疊圖形的命中優先順序。
+- 座標原點、軸向及畫布單位。
+- 格線、吸附（Snap）、輔助線及座標輸入。
+- 大量圖形下的效能目標。
+
+### 3.4 3D Canvas
+
+#### 3.4.1 概述
+
+提供 Footprint 的 3D 模型預覽。
+
+#### 3.4.2 初期需求
+
+- 根據 Footprint 資料產生或顯示 3D 模型。
+- 提供獨立 3D 預覽畫布。
+- 2D Footprint 與 3D 預覽之間應維持資料一致性。
+
+#### 3.4.3 待確認
+
+- 3D 模型產生規則。
+- Land、Lead、Outline 等物件對應的 3D 表現。
+- 元件本體高度、接腳高度、材料及顏色等屬性。
+- 旋轉、平移、縮放及視角控制。
+- 是否支援匯入外部 3D 模型。
+- 3D 模型的輸出格式。
+
+### 3.5 Object List
+
+#### 3.5.1 概述
+
+Object List 對應 Demo_1 右側列表，以樹狀結構顯示畫布中的 Object。
+
+#### 3.5.2 Demo_1 可觀察到的介面資訊
+
+- Object List 位於畫面右側，具有獨立標題區及可捲動的樹狀清單。
+- 樹狀清單至少呈現 Object 類別節點、群組／容器節點及具體圖形項目。
+- 截圖可見 `OUTLINE`、`LEAD` 類別；`OUTLINE` 下有 `Body` 群組及 `Base Rectangle` 圖形項目。
+- `LEAD` 下可見名稱包含 `DIM`、`Ball (Bump)`、`Array`、`Circle`、尺寸資訊及數量資訊的項目；其下展開多個具名 Lead，例如 `B2`、`E1`、`D6` 等。
+- 清單項目旁可見類似顯示／隱藏及鎖定的圖示控制。其圖示語意與點擊行為仍需實際操作確認。
+- 項目文字可能包含類型、名稱、Layer／Signal、Shape、尺寸及數量等多種欄位；實際欄位定義待確認。
+
+#### 3.5.3 初期需求
+
+- 以可展開／收合的樹狀結構顯示 Object。
+- 支援至少「類別 → 群組／陣列 → 個別圖形」的階層表達能力；實際階層規則待確認。
+- 顯示每個項目的類型及名稱；視項目類型可顯示 Layer、Signal、Shape、尺寸及數量等摘要資訊。
+- 支援群組或陣列項目及其子項目。
+- 可透過項目旁的控制切換顯示狀態及鎖定狀態（圖示及作用範圍待確認）。
+- Object List 的選取、展開、顯示及鎖定操作需與 2D Canvas 同步。
+- 清單需支援垂直捲動；窄視窗或長名稱的呈現方式待確認。
+
+#### 3.5.4 待確認
+
+- 樹狀結構的分層規則。
+- 是否顯示 Component、Land 圖層及 Dimension。
+- 群組、陣列與其子項目的資料模型及批次操作規則。
+- 清單項目摘要資訊的欄位及格式。
+- 顯示／隱藏、鎖定圖示的確切語意，以及父節點狀態是否向子節點繼承。
+- 是否支援重新命名、排序、群組及拖曳。
+- 隱藏及鎖定狀態是否繼承至子項目。
+- 鎖定狀態對選取、Dimension 修改及其他操作的影響。
+
+### 3.6 工作區版面、文件分頁與功能選單
+
+#### 3.6.1 Demo_1 可觀察到的介面資訊
+
+Demo_1 顯示一個桌面型 EDA 編輯器風格的工作區，主要由以下區域組成：
+
+1. **頂端文件分頁列**：截圖可見 `NSMD`、`SMD` 兩個分頁，並有新增分頁的 `+` 控制及各分頁關閉控制。
+2. **主功能選單列**：可見 `OUTLINE`、`LEAD`、`LAND`、`BOARD`、`AREA`、`POSITION`、`VIEW`、`TOOLS`、`EDIT` 等入口。
+3. **中央 2D Canvas**：主要繪圖與尺寸標註區域。
+4. **右側 Object List**：顯示物件階層。
+5. **右下 Filter 區域**：提供多個可勾選的篩選條件及子選項。
+6. **底部狀態列**：可見 `Mode Select` 等操作模式資訊，右側另有版本／狀態類文字及小型控制圖示。
+
+#### 3.6.2 初期需求
+
+- 編輯器採用可辨識的多區域工作區：文件／工作分頁、功能選單、2D Canvas、Object List、Filter 及狀態列。
+- 文件分頁需能表示目前開啟的文件或工作內容；分頁新增、關閉、切換及未儲存狀態提示待確認。
+- 功能選單依功能領域分類，初步分類參考 Demo_1：Outline、Lead、Land、Board、Area、Position、View、Tools、Edit。
+- 功能選單的分類名稱僅作為初步 IA（Information Architecture）參考，不代表每個分類的實際命令已確定。
+- 工作區各區域應能獨立更新，並避免 Canvas 與側邊清單狀態不一致。
+- 底部狀態列可呈現目前操作模式及必要的系統狀態資訊。
+
+#### 3.6.3 待確認
+
+- `NSMD`、`SMD` 分頁代表不同文件、Footprint 變體、Layer 視圖或工作模式中的哪一種。
+- 分頁是否允許同時編輯多個 Footprint，以及是否共享 Object／Dimension 資料。
+- 各功能選單的命令清單、啟用條件、快捷鍵及子選單。
+- 是否支援面板拖曳、停駐、收合、調整寬度及版面配置保存。
+- 狀態列需顯示的座標、單位、縮放倍率、選取數量、操作模式及版本資訊。
+
+### 3.7 Filter
+
+#### 3.7.1 Demo_1 可觀察到的介面資訊
+
+Demo_1 的右下方有獨立 `FILTER` 區域，可見以下條件：
+
+- `Associate`
+- `Both Size`
+- `Board Edge`
+- `Combine`，展開後有 `All`、`Object`、`Line` 三個互斥選項
+- `Corner`
+- `Dimension`，展開後有 `All`、`Mark`、`General` 三個互斥選項
+
+以上僅記錄截圖可見的文字與控制形式；各條件實際篩選的資料類型及組合邏輯尚未由截圖確定。
+
+#### 3.7.2 初期需求
+
+- 提供獨立 Filter 面板，以勾選項及必要的子選項呈現篩選條件。
+- Filter 應能影響 Canvas 或 Object List 中項目的可見／可選範圍；實際作用對象與效果待確認。
+- 支援多個篩選條件同時啟用。
+- 對於同一篩選維度下互斥的選項，使用單選控制；例如截圖中的 Combine 與 Dimension 子選項。
+- Filter 狀態變更應即時反映，並與目前文件／工作分頁隔離或共享的規則待確認。
+
+#### 3.7.3 待確認
+
+- 每個篩選條件的精確定義及對應資料欄位。
+- 篩選是僅控制顯示、控制選取、限制編輯，或同時影響多種操作。
+- 多個勾選條件之間採 AND、OR 或分組混合邏輯。
+- `Combine`、`Dimension` 子選項的確切含義。
+- Filter 狀態是否儲存於文件、使用者偏好或僅存在於當前工作階段。
+- 是否需要 Filter 搜尋、重設及預設組合。
+
+### 3.8 Zoom
+
+#### 3.8.1 Zoom In
+
+- 可透過按鍵放大畫布。
+- 可透過滑鼠滾輪放大畫布。
+
+#### 3.8.2 Zoom Out
+
+- 可透過按鍵縮小畫布。
+- 可透過滑鼠滾輪縮小畫布。
+
+#### 3.8.3 Zoom Fit
+
+- 自動調整畫布視角，使當前 Footprint 適應畫布可用區域。
+
+#### 3.8.4 待確認
+
+- Zoom In／Out 的倍率及步進。
+- 滾輪縮放是否以滑鼠游標位置為中心。
+- 最小及最大縮放倍率。
+- Zoom Fit 的留白比例。
+- 畫布平移操作及快捷鍵。
+
+### 3.9 Undo／Redo
+
+#### 3.9.1 概述
+
+每個重要操作均應支援還原及重做。
+
+#### 3.9.2 初期需求
+
+- 支援 Undo。
+- 支援 Redo。
+- 操作歷史需正確還原 Domain Model。
+- Undo／Redo 後畫布及 Object List 應同步更新。
+- Dimension 修改及其連帶幾何變化應視為一致的操作交易。
+
+#### 3.9.3 待確認
+
+- 哪些操作必須建立歷史紀錄。
+- 是否支援連續操作合併。
+- 歷史紀錄數量或記憶體上限。
+- 儲存、載入及版本切換時是否保留歷史。
+- 多物件操作的交易邊界。
+- 失敗或中止的操作是否建立歷史紀錄。
+
+### 3.10 I/O
+
+#### 3.10.1 概述
+
+完成繪製的 Footprint 必須能匯入及匯出。
+
+#### 3.10.2 初期需求
+
+- 支援 Footprint 資料輸入。
+- 支援 Footprint 資料輸出。
+- 匯入後應能還原 Object、Component、Dimension 及相關屬性。
+- 匯出資料應符合指定格式及精度要求。
+
+#### 3.10.3 待確認
+
+- 支援的檔案格式及版本。
+- 匯入時的錯誤檢查及相容性策略。
+- 匯出格式的欄位定義及數值格式。
+- 未知欄位、未知 Object 類型及擴充欄位的處理方式。
+- 單位及座標系統轉換規則。
+- 是否需要保留原始檔案資訊。
+
+### 3.11 SPEC 解析
+
+#### 3.11.1 概述
+
+使用者上傳零件規格書（SPEC），系統根據解析規則，自動建立完整 Footprint。
+
+#### 3.11.2 初期需求
+
+- 接收使用者上傳的 SPEC。
+- 解析規格書中的尺寸及零件資訊。
+- 將解析結果轉換為 Object 與 Dimension。
+- 在 2D Canvas 顯示自動建立的 Footprint。
+- 解析結果需能檢查及修正。
+
+#### 3.11.3 待確認
+
+- 支援的 SPEC 檔案格式（PDF、圖片、文件或其他格式）。
+- 規格書版面及表格辨識方式。
+- OCR、文字抽取及圖面尺寸辨識需求。
+- 單位及公差解析規則。
+- 不完整、矛盾或模糊規格的處理方式。
+- 自動繪製後的信心度、來源追蹤及人工確認流程。
+- SPEC 解析是否使用 AI Agent，以及 AI 結果的驗證機制。
+
+---
+
+## 4. 非功能需求
+
+### 4.1 幾何精度與數值保存
+
+- 幾何核心不得直接以 JavaScript `Number` 作為高精度資料的唯一儲存形式。
+- 高精度數值應使用明確的精度策略，例如 Decimal。
+- 內部資料及 I/O 格式必須避免 JSON 數值解析造成精度遺失。
+- 建議內部交換格式將高精度數值序列化為十進位字串。
+- Renderer 使用的 Number 僅作為顯示座標，不得回寫覆蓋原始高精度資料。
+- 必須定義單位、精度、捨入及格式化規則。
+- 每次幾何運算應有可重複的自動化測試。
+
+### 4.2 效能
+
+- 2D Canvas 必須能處理大量 Object 與 Component。
+- 畫布縮放、平移及選取操作應保持流暢。
+- 幾何運算與 UI 呈現應分離，避免不必要的 UI 更新。
+- 大量 Hit Test 應評估空間索引或其他加速結構。
+- 具體物件數量、畫面更新率及操作延遲門檻待效能測試後訂定。
+
+### 4.3 可維護性與擴充性
+
+- 使用 TypeScript 建立主要應用程式及領域模型。
+- Geometry Core 不應依賴 React、PixiJS 或 Three.js。
+- Renderer 不應成為幾何資料的唯一來源。
+- Object、Dimension、Constraint、I/O 等模組應具備清楚邊界。
+- 新增 Object 類型、Shape、Dimension 類型及檔案格式時，不應要求大幅修改既有核心。
+
+### 4.4 自動化測試
+
+- 幾何運算、Dimension、Constraint 及 I/O 必須有 Unit Test。
+- 跨模組資料流必須有 Integration Test。
+- 主要使用者流程必須有 E2E Test。
+- 重要幾何案例應建立 Regression Test。
+- CI 流程應執行型別檢查、單元測試及必要的 E2E 測試。
+
+---
+
+## 5. 建議技術選型
+
+以下為初步建議，實際版本應於專案建立時確認相容性及維護狀態。
+
+| 層級 | 技術 | 用途 |
+|---|---|---|
+| Runtime | Node.js | 前端工具鏈及後端執行環境 |
+| Frontend Build | Vite | 開發伺服器及前端建置 |
+| Language | TypeScript | 主要開發語言 |
+| UI Framework | React | UI 元件及應用程式介面 |
+| Backend Framework | NestJS | API、服務及模組管理 |
+| 2D Rendering | PixiJS | 2D Canvas |
+| 3D Rendering | Three.js | 3D Canvas |
+| Decimal Arithmetic | decimal.js | 高精度十進位運算 |
+| Lossless JSON | lossless-json（選配） | 相容既有高精度 JSON Number |
+| Unit / Integration Test | Vitest | 自動化測試 |
+| E2E Test | Playwright | 瀏覽器操作測試 |
+
+### 5.1 數值資料策略
+
+建議使用十進位字串作為內部資料交換及持久化格式，例如：
+
+```json
+{
+  "x": "12.1234567890123456789",
+  "y": "5.9876543210987654321",
+  "radius": "0.125"
+}
+```
+
+由 Geometry Core 使用 Decimal 進行運算，再於 Renderer 邊界轉換為 Number。
+
+`lossless-json` 不應取代明確的資料格式規範；當內部格式已將精度欄位定義為字串時，可不必依賴它處理一般資料讀取。
+
+### 5.2 建議測試工具
+
+- Vitest：幾何運算、資料模型、Constraint、I/O。
+- Playwright：繪製、選取、Zoom、Object List、Undo／Redo 等完整使用者流程。
+- NestJS Testing：後端 Service、Module、API 整合測試。
+- TypeScript Compiler：型別及編譯檢查。
+
+---
+
+## 6. 建議系統模組與專案結構
+
+建議採用 Monorepo，讓前端、後端及共用核心能共用型別與領域邏輯。
+
+```text
+cp-web/
+├── apps/
+│   ├── web/                    # React + Vite
+│   └── server/                 # NestJS
+│
+├── packages/
+│   ├── domain-model/           # Object / Dimension 模型
+│   ├── geometry-core/          # Line / Arc / Shape 運算
+│   ├── constraint-engine/      # Dimension 約束與求解
+│   ├── application-core/       # Command / Undo / Redo
+│   ├── interaction/            # Selection / Hit Test / Input
+│   ├── renderer-2d/            # PixiJS Adapter
+│   ├── renderer-3d/            # Three.js Adapter
+│   ├── file-format/            # Import / Export
+│   └── shared/                 # 共用型別及工具
+│
+├── tests/
+│   ├── integration/
+│   └── e2e/
+│
+└── package.json
+```
+
+### 6.1 核心架構原則
+
+1. Domain Model 是幾何資料的唯一可信來源。
+2. Geometry Core 不依賴 UI 或 Renderer。
+3. PixiJS／Three.js 只負責顯示，不負責保存真實幾何資料。
+4. 所有重要資料修改透過 Application Command 執行。
+5. Undo／Redo 還原的是 Domain Model，而不是直接還原畫布圖形。
+6. Constraint Engine 負責處理 Dimension 與幾何資料之間的關係。
+7. I/O 使用明確且可版本化的資料格式。
+
+---
+
+## 7. 主要風險與設計注意事項
+
+| 風險 | 可能影響 | 建議 |
+|---|---|---|
+| Dimension 多重約束 | 修改尺寸時產生矛盾或不唯一解 | 獨立 Constraint Engine，定義衝突策略 |
+| 浮點精度 | 長度、座標及匯出資料不一致 | Decimal 計算、字串序列化、Renderer 邊界轉換 |
+| Renderer 與資料耦合 | 更換繪圖引擎時需重寫核心 | Domain Model 與 Renderer 分離 |
+| 大量圖形 | 畫面卡頓、Hit Test 成本過高 | 批次更新、空間索引、效能基準測試 |
+| Undo／Redo | 關聯物件還原不完整 | Command Pattern、交易式操作 |
+| SPEC 自動解析 | 規格辨識錯誤造成錯誤 Footprint | 保留來源、信心度及人工確認 |
+| I/O 格式差異 | 匯入匯出資料遺失 | 格式版本管理、Round-trip Test |
+
+---
+
+## 8. 建議開發階段
+
+以下為建議順序，不代表已確認時程。
+
+### Phase 0 — 技術驗證（PoC）
+
+- 建立 React + Vite + TypeScript。
+- 建立 NestJS。
+- 建立 Monorepo。
+- 驗證 PixiJS 2D Canvas。
+- 驗證 Three.js 3D Canvas。
+- 驗證 Decimal 幾何資料與 JSON 字串序列化。
+- 建立 Vitest、Playwright 測試環境。
+
+### Phase 1 — 幾何核心與基本畫布
+
+- 建立 Object、Component、Shape 資料模型。
+- 建立 Line、Arc 基本幾何運算。
+- 實作 Rectangle、Circle、Oblong、DShape。
+- 建立 2D Renderer。
+- 實作 Zoom In、Zoom Out、Zoom Fit。
+- 實作基本 Hit Test。
+
+### Phase 2 — Object 管理與 Dimension
+
+- 實作 Outline、Lead、Land、Board。
+- 實作 Object List。
+- 實作顯示及鎖定狀態。
+- 實作 Linear Dimension。
+- 實作 Leader Dimension。
+- 建立 Constraint Engine 初版。
+- 建立 Dimension 修改驗證案例。
+
+### Phase 3 — 編輯操作與 Undo／Redo
+
+- 實作重要操作的 Command。
+- 實作 Undo／Redo。
+- 實作 Object 移動、複製及反編輯。
+- 驗證多物件及多 Dimension 的還原正確性。
+
+### Phase 4 — I/O 與 3D
+
+- 定義 Footprint 資料格式。
+- 實作匯入及匯出。
+- 建立 Round-trip Test。
+- 實作 3D Geometry Generator。
+- 串接 Three.js 預覽。
+
+### Phase 5 — SPEC 解析
+
+- 定義 SPEC 支援格式。
+- 建立文件解析流程。
+- 建立規格資訊與 Object／Dimension 的映射。
+- 實作自動繪製。
+- 加入解析結果驗證及人工修正流程。
+
+---
+
+## 9. 初步驗收方向
+
+| ID | 驗收項目 | 初步驗收條件 |
+|---|---|---|
+| AC-001 | Object 建立 | 可建立支援的 Object 及基本 Shape |
+| AC-002 | Geometry 組成 | Shape 的 Line／Arc 組成符合定義 |
+| AC-003 | 2D 顯示 | Object 可正確顯示於 2D Canvas |
+| AC-004 | Object List | 顯示類型及名稱，並可控制顯示／鎖定 |
+| AC-005 | Zoom | Zoom In／Out／Fit 可正常運作 |
+| AC-006 | Hit Test | 可識別指定位置命中的幾何物件 |
+| AC-007 | Dimension | 可建立指定類型及關聯的 Dimension |
+| AC-008 | Dimension 修改 | 修改尺寸後，相關幾何符合約束規則 |
+| AC-009 | Constraint | 不可滿足的約束能被辨識並回報 |
+| AC-010 | Undo／Redo | 重要操作可正確還原及重做 |
+| AC-011 | I/O | 匯入匯出後資料符合精度及結構規則 |
+| AC-012 | 3D Preview | 可根據 Footprint 資料顯示 3D 模型 |
+| AC-013 | SPEC | 可將支援格式的 SPEC 解析並轉換成 Footprint |
+
+實際精度容許值、效能數據及各項操作細節，待規格確認後補入。
+
+---
+
+## 10. 待補充需求清單
+
+以下項目尚未定義，後續討論時應逐項補齊：
+
+- [ ] Object 各類型允許的 Shape。
+- [ ] Line／Arc 的座標及角度定義。
+- [ ] Land 多層圖形及圖層規則。
+- [ ] Dimension 各種尺寸類型及顯示規則。
+- [ ] Dimension 關聯及 Constraint 衝突策略。
+- [ ] 座標原點、單位、精度及捨入規則。
+- [ ] 2D Canvas 繪圖、選取及編輯流程。
+- [ ] Hit Test 容許範圍及重疊優先順序。
+- [ ] Object List 樹狀結構及操作規則。
+- [ ] Undo／Redo 操作範圍及歷史管理。
+- [ ] Footprint 匯入／匯出格式。
+- [ ] 3D 模型生成規則及輸出格式。
+- [ ] SPEC 支援格式及解析規則。
+- [ ] 效能基準：物件數量、FPS、操作延遲。
+- [ ] 使用者、專案、權限及雲端儲存需求。
+
+---
+
+## 11. 規格變更原則
+
+1. 新增或修改需求時，應更新對應章節，不以聊天紀錄作為唯一規格來源。
+2. 已確認需求與待確認事項應明確區分。
+3. 幾何及 Dimension 規則應盡可能附上輸入條件、預期結果及測試案例。
+4. 重大資料格式變更應記錄版本及相容性策略。
+5. 每項重要功能應具有可自動化驗證的驗收條件。
+
+
+---
+
+## 12. 版本紀錄
+
+| 版本 | 日期 | 變更內容 |
+|---|---|---|
+| 0.1.0 | 2026-12-24 | 初步整理產品需求、領域模型、技術方向及開發階段。 |
+| 0.2.0 | 2026-12-24 | 專案名稱統一為 `cp-web`；依 Demo_1 補充工作區版面、文件分頁、功能選單、Object List 階層／陣列、Filter 面板及 Canvas 標註的可觀察需求，並將無法由截圖確認的部分列為 TBD。 |
