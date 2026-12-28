@@ -66,3 +66,39 @@ test('distinct immutable world coordinates', () => {
     expect(() => make(Infinity, d('0'))).toThrow()
   }
 })
+
+test('signed decade shifts at both Decimal exponent limits', () => {
+  for (const sign of ['', '-']) {
+    const large = d(sign + '1e9000000000000000')
+    const small = d(sign + '1e-9000000000000000')
+    expect(() => convertLength(large, 'cm', 'mm')).toThrow(RangeError)
+    expect(() => convertLength(small, 'mm', 'cm')).toThrow(RangeError)
+    expect(convertLength(large, 'mm', 'cm').toString()).toBe(sign + '1e+8999999999999999')
+    expect(convertLength(small, 'cm', 'mm').toString()).toBe(sign + '1e-8999999999999999')
+    expect(convertLength(d(sign + '0'), 'cm', 'mm').toString()).toBe('0')
+  }
+})
+
+test('P40 carry across a decade can overflow or rescue a sub-minimum exponent', () => {
+  // 41 nines round up to 10, whereas 40 nines are exactly representable.
+  const nines = '9.' + '9'.repeat(39)
+  const upper = 'e8999999999999999'
+  expect(convertLength(d(nines + upper), 'cm', 'mm').toString()).toBe(nines + 'e+9000000000000000')
+  const precise = d(nines + '9' + upper)
+  expect(convertLength(precise, 'cm', 'cm')).toBe(precise)
+  expect(() => convertLength(precise, 'cm', 'mm')).toThrow(RangeError)
+  expect(convertLength(d(nines + '9e-9000000000000000'), 'mm', 'cm').toString())
+    .toBe('1e-9000000000000000')
+  expect(convertLength(d(nines + '9'), 'cm', 'mm').toString()).toBe('100')
+})
+
+test('secondary preflight bounds output and coefficient before expanding powers', () => {
+  expect(() => formatSecondary(d('1e999999'), 'inch', 'μm', 0)).toThrow(/budget/)
+  expect(() => formatSecondary(d('-1e999994'), 'inch', 'μm', 4)).toThrow(/budget/)
+  expect(() => formatSecondary(d('1e9000000000000000'), 'mm', 'cm', 0)).toThrow(/budget/)
+  const long = '1.' + '2'.repeat(1_000_000)
+  expect(() => formatSecondary(d(long), 'cm', 'mm', 0)).toThrow(/budget/)
+  expect(formatSecondary(d(long + 'e-100'), 'inch', 'μm', 4)).toBe('0.0000')
+  expect(formatSecondary(d('-1e-9000000000000000'), 'inch', 'μm', 4)).toBe('0.0000')
+  expect(formatSecondary(d('2e-9'), 'inch', 'μm', 4)).toBe('0.0001')
+})

@@ -66,3 +66,18 @@ test('UI scale is independent of numeric precision', () => {
   expect(() => parseDecimalInput('1.23456', 4)).toThrow()
   expect(d('1.23456').toString()).toBe('1.23456')
 })
+
+test('both parsers require the entire string, only storage accepts exponents', () => {
+  for (const text of ['5\n', '5\r\n', '5\t', '\t5', ' 5', '5 ', '5x', '', 5, null, ['5']]) {
+    expect(() => d(text as string)).toThrow(TypeError)
+    expect(() => parseDecimalInput(text as string, 4)).toThrow(TypeError)
+  }
+  expect(() => parseDecimalInput('1e+50', 4)).toThrow()
+  expect(d('1e+50').toJSON()).toBe('1e+50')
+})
+
+test('fixed output budget includes sign, decimal point and fractional digits', () => {
+  expect(() => d('-1e999994').format(4)).toThrow(/budget/)
+  expect(() => d('1e999995').format(4)).toThrow(/budget/)
+  expect(d('1e999994').format(4).length).toBe(1_000_000)
+})

@@ -56,7 +56,12 @@ class Value {
 
   format(places: number) {
     validateDecimalPlaces(places)
-    if (this.#n.e > 1_000_000) throw new RangeError('Fixed output too large')
+    // Reserve one extra integer digit for a possible rounding carry.
+    const width = Math.max(1, this.#n.e + 1) + Number(this.#n.isNegative())
+      + (places ? places + 1 : 0) + Number(this.#n.dp() > places)
+    if (width > 1_000_000 || this.#n.sd() > 1_000_000) {
+      throw new RangeError('Fixed formatting budget exceeded')
+    }
     return this.#n.toFixed(places)
   }
 

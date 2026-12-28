@@ -31,12 +31,12 @@ function parts(value: DecimalValue) {
   if (!isDecimalValue(value)) throw new TypeError('Expected DecimalValue')
   const [mantissa, exponent = '0'] = value.toString().split('e')
   const [whole, fraction = ''] = mantissa.split('.')
-  return { coefficient: BigInt(whole + fraction), power: BigInt(exponent) - BigInt(fraction.length) }
+  return { coefficient: whole + fraction, power: BigInt(exponent) - BigInt(fraction.length) }
 }
 
 export function convertLength(value: DecimalValue, from: LengthUnit, to: LengthUnit) {
   const { coefficient, power } = parts(value)
-  const numerator = coefficient * factor(from)
+  const numerator = BigInt(coefficient) * factor(from)
   const denominator = factor(to)
   if (from === to) return value
   // Only the division rounds. Decimal shifts preserve significant digits.
@@ -49,16 +49,28 @@ export function formatSecondary(value: DecimalValue, from: LengthUnit, to: Lengt
   validateDecimalPlaces(places)
   const { coefficient, power } = parts(value)
   const shift = power + BigInt(places)
-  let numerator = (coefficient < 0n ? -coefficient : coefficient) * factor(from)
+  const multiplier = factor(from)
   let denominator = factor(to)
-  // A denominator with at least two extra digits is strictly beyond twice the numerator.
-  if (-shift > BigInt(numerator.toString().length)) return decimal('0').format(places)
-  if (shift > 1_000_000n) throw new RangeError('Fixed output too large')
+  const negative = coefficient.startsWith('-')
+  const digits = coefficient.length - Number(negative)
+  // For k = digits + shift + digits(multiplier) - digits(denominator),
+  // the scaled magnitude lies below 10^(k+1). k <= -2 is safely below half.
+  const k = BigInt(digits + String(multiplier).length - String(denominator).length) + shift
+  if (k <= -2n) return decimal('0').format(places)
+
+  // Reserve a carry, decimal point and sign before parsing the coefficient
+  // or expanding either power. Bound intermediate work even for small outputs.
+  const outputBound = k + 2n + BigInt(Number(negative) + Number(places > 0))
+  if (outputBound > 1_000_000n || digits > 1_000_000 ||
+      shift > 1_000_000n || shift < -1_000_000n) {
+    throw new RangeError('Secondary formatting budget exceeded')
+  }
+  let numerator = BigInt(negative ? coefficient.slice(1) : coefficient) * multiplier
   if (shift >= 0n) numerator *= 10n ** shift
   else denominator *= 10n ** -shift
 
   const rounded = numerator / denominator + (2n * (numerator % denominator) >= denominator ? 1n : 0n)
-  const signed = coefficient < 0n && rounded !== 0n ? -rounded : rounded
+  const signed = negative && rounded !== 0n ? -rounded : rounded
   return decimal(signed + 'e-' + places).format(places)
 }
 

@@ -216,7 +216,7 @@ GitHub Actions 的 `CI`（`.github/workflows/ci.yml`）在以 `main` 為目標�
 
 首次安裝、鎖定檔更新後或需要乾淨安裝時，從根目錄執行 `npm ci`。開發完成後執行 `npm run verify`，依序執行 `npm run typecheck:test`（核心、全部測試與 Benchmark）、`npm run lint`（前端、核心、測試與 Benchmark）、`npm test`、`npm run build`。`verify` 不含安裝步驟，任一檢查失敗即停止並回傳非零結束碼。
 
-CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `verify` 保持一致。本機驗證與 GitHub Actions 實際執行結果須分開回報。開發時另可用 `npm run test:watch` 監看變更。核心依賴由 ESLint 與 manifest 測試檢查。完整整合測試與 E2E 待導入。
+CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `verify` 保持一致。本機驗證與 GitHub Actions 實際執行結果須分開回報。開發時另可用 `npm run test:watch` 監看變更。根目錄直接宣告 ESLint、@eslint/js、typescript-eslint 與 Vite 開發相依。核心依賴由 manifest 測試與 ESLint 檢查。核心僅允許向下的 ./ 靜態引用和各自授權的公開套件入口，禁止動態載入。核心 TypeScript 設定不載入 DOM。這些檢查未追蹤符號連結、間接載入或完整相依圖。完整整合測試與 E2E 待導入。
 
 ## 11. 待確認架構決策與技術風險
 

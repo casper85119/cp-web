@@ -1,3 +1,4 @@
+import { ESLint } from 'eslint'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { build } from 'vite'
@@ -20,4 +21,21 @@ test('Node 24 and Vite resolve the public TypeScript entries without aliases', a
     logLevel: 'silent',
     build: { write: false, lib: { entry: 'tests/consumer.mts', formats: ['es'] } },
   })
+})
+
+test('core import rules reject traversal, deep imports and dynamic loading', async () => {
+  const eslint = new ESLint()
+  for (const name of ['shared', 'domain-model']) {
+    const allowed = name === 'shared' ? 'decimal.js' : '@cp-web/shared'
+    const forbidden = name === 'shared' ? '@cp-web/domain-model' : 'decimal.js'
+    const cases = [
+      "import './../../../apps/web/src/main.tsx'", "export * from './a/../../shared/src'",
+      "import '@cp-web/shared/src/index.ts'", "import 'react'", "import '@cp-web/renderer'",
+      "void import('react')", "void import(path)", "require('react')", "import '" + forbidden + "'",
+    ]
+    const [result] = await eslint.lintText([
+      "import './local.ts'", "import '" + allowed + "'", ...cases,
+    ].join('\n'), { filePath: 'packages/' + name + '/src/example.ts' })
+    expect(result.messages.map(message => message.line)).toEqual(cases.map((_, i) => i + 3))
+  }
 })
