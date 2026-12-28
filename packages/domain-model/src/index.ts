@@ -119,3 +119,5 @@ export function arcComponent(center: Point2D, radius: DecimalValue,
 
 export type LineComponent = ReturnType<typeof lineComponent>
 export type ArcComponent = ReturnType<typeof arcComponent>
+
+export * from './shape.ts'
