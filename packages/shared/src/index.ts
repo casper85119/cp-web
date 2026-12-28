@@ -47,6 +47,35 @@ class Value {
     return this.#result(this.#n.div(b.#n), this.#n.isZero())
   }
   sqrt() { return this.#result(this.#n.sqrt(), this.#n.isZero()) }
+
+  // Align finite decimal inputs before division. Never expand an unchecked exponent.
+  static modularSum(a: Value, b: Value, modulus: Value) {
+    if (!Value.is(a) || !Value.is(b) || !Value.is(modulus)) throw new TypeError('Expected decimals')
+    if (!modulus.#n.isPositive() || modulus.#n.isZero()) throw new RangeError('Expected positive modulus')
+    const values = [a.#n, b.#n, modulus.#n]
+    const places = Math.max(...values.map(n => n.dp()))
+    if (places > 10000 || values.some(n => n.e >= 10000)) {
+      throw new RangeError('Exact remainder budget exceeded')
+    }
+    const [x, y, m] = values.map(n => BigInt(n.toFixed(places).replace('.', '')))
+    return new Value(String(((x + y) % m + m) % m) + 'e-' + places)
+  }
+
+  // decimal.js argument reduction uses a finite table of pi digits.
+  #checkTrigInput() {
+    if (this.#n.e > 100 || this.#n.sd() > 500) throw new RangeError('Trig reduction budget exceeded')
+  }
+  sin() {
+    this.#checkTrigInput()
+    return this.#result(this.#n.sin(), this.#n.isZero())
+  }
+  cos() {
+    this.#checkTrigInput()
+    return this.#result(this.#n.cos(), false)
+  }
+  atan2(x: Value) {
+    return this.#result(Core.atan2(this.#n, x.#n), this.#n.isZero())
+  }
   abs() { return this.#result(this.#n.abs(), this.#n.isZero()) }
   negate() { return this.#result(this.#n.neg(), this.#n.isZero()) }
   equals(b: Value) { return this.#n.eq(b.#n) }
@@ -91,3 +120,6 @@ export function parseDecimalInput(text: string, maxPlaces: number) {
   if (displayDecimalPlaces > maxPlaces) throw new RangeError('Too many decimal places')
   return Object.freeze({ value: decimal(text), displayDecimalPlaces })
 }
+
+export const modularSum = Value.modularSum
+export const pi = decimal('0').atan2(decimal('-1'))

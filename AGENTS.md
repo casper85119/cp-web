@@ -35,8 +35,8 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 
 ## 架構原則
 
-- 僅透過公開入口引用 @cp-web/domain-model → @cp-web/shared。shared 不依賴其他業務套件，核心禁止依賴 apps、DOM、React、Renderer 或循環引用。
-- 正式值用 shared 的 decimal 從字串建立，遵守 NUM-D01～10。禁止業務模組自行設定 Decimal、以 UI 位數限制運算或引入全域容差。
+- 僅透過公開入口引用。geometry-core 可依賴 domain-model 與 shared，domain-model 僅依賴 shared。shared 不依賴其他業務套件，核心禁止依賴 apps、DOM、React、Renderer 或循環引用。
+- 正式值用 shared 的 decimal 從字串建立，遵守 NUM-D01～10、GEO-D01～15。Line、Arc 正式資料歸 domain-model，幾何衍生量歸 geometry-core。禁止業務模組自行設定 Decimal、以 UI 位數限制運算或引入全域容差。
 
 - Domain Model 是正式業務資料的唯一可信來源。Renderer 僅負責呈現，不得以畫布或場景物件儲存正式資料。
 - 分離 UI、使用者互動、幾何運算、資料模型與檔案處理。Geometry Core 不得依賴 UI 框架或渲染函式庫。

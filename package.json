@@ -8,7 +8,7 @@
     "build": "npm run build --workspace=apps/web",
     "test": "vitest run",
     "test:watch": "vitest --watch",
-    "typecheck:test": "tsc -p packages/shared && tsc -p packages/domain-model && tsc -p tests",
+    "typecheck:test": "tsc -p packages/shared && tsc -p packages/domain-model && tsc -p packages/geometry-core && tsc -p tests",
     "lint": "npm run lint --workspace=apps/web && eslint packages tests benchmarks",
     "verify": "npm run typecheck:test && npm run lint && npm test && npm run build",
     "benchmark": "vitest bench --run --reporter=verbose --silent=false"
