@@ -1,9 +1,9 @@
 # CP Web — 系統架構設計
 
-- 版本：0.2.0（Draft，待人工審查）
+- 版本：0.3.0（Draft，待人工審查）
 - 日期：2026-12-28
-- 需求基準：[PRD.md](PRD.md) 0.3.0、[核心數值規格](NUMERICAL_SPEC.md) 0.1.0；開發規範：[AGENTS.md](AGENTS.md)
-- 現況基準：main，commit `163ce3a1a91e3c82545bc54d2703a136dd249d3f`
+- 需求基準：[PRD.md](PRD.md) 0.4.0、[核心數值規格](NUMERICAL_SPEC.md) 0.2.0；開發規範：[AGENTS.md](AGENTS.md)
+- 現況基準：main，commit `e64f836916a25fe88ae92e9915558ccdf208e588`
 
 PRD 定義產品需求，NUMERICAL_SPEC 定義詳細數值與幾何行為，本文界定架構與模組責任，AGENTS 規範開發流程。
 
@@ -20,7 +20,7 @@ PRD 定義產品需求，NUMERICAL_SPEC 定義詳細數值與幾何行為，本�
 
 ## 2. 目前實際架構（已實作）
 
-根目錄 npm Workspaces 涵蓋 apps/*、packages/*，目前僅 apps/web 存在。
+根目錄 npm Workspaces 涵蓋 apps/*、packages/*，已建立 apps/web、packages/shared、packages/domain-model。
 
 ```text
 cp-web/
@@ -31,7 +31,10 @@ cp-web/
 ├── PRD.md
 ├── package.json
 ├── package-lock.json
+├── packages/{shared,domain-model}/{src,tests}/
+├── benchmarks/decimal.bench.ts
 ├── tests/smoke.test.ts
+├── tests/poc/
 └── apps/web/
     ├── package.json
     ├── index.html
@@ -55,7 +58,7 @@ cp-web/
 - 根目錄使用 Vitest 5 執行測試。根 dev/build 腳本委派前端；前端 build 為 tsc -b && vite build，另有 lint、preview，無 test 腳本。
 - 專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 與 Pages 部署從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
 - deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。CI 與 Pages 部署各自觸發，部署不會等待 CI 通過。
-- apps/server、packages 尚未建立；NestJS、PixiJS、Three.js、decimal.js、Playwright 尚未導入。
+- 已實作 @cp-web/domain-model → @cp-web/shared → decimal.js。私有 workspace 以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。apps/server、NestJS、PixiJS、Three.js、Playwright 尚未導入。
 
 ## 3. 預計 Monorepo 結構
 
@@ -147,7 +150,7 @@ flowchart TD
 
 ## 7. 高精度數值與渲染邊界（預計）
 
-- 正式幾何座標、長度、尺寸與運算使用精確十進位策略；decimal.js 為 PRD 建議選型，尚未安裝。數值型別的共用方式待 PoC。
+- 依 NUM-D01～10，shared 封裝 DecimalValue、輸入與投影。domain-model 提供 EnvironmentSettings、Point2D、Vector2D 與長度換算。以萬分之一 mm 的整數倍率換算，正式值僅除法捨入，副值用 BigInt 餘數直接判斷中點。
 - 不先用 Number 解析高精度輸入再轉 Decimal。file-format 依 SER-001 以十進位字串交換及保存 JSON 高精度幾何值，分開保留正式值與顯示資訊並驗證往返。完整 Schema 待定。若需相容高精度 JSON Number，評估 lossless-json。
 - Local Components 與 Shape Parameters 以局部包圍盒中心為定位基準，透過 Object Transform 映射到 World。非對稱修改須同步重建中心與定位，保持參數、Component、Dimension 一致。World 到 Screen 的轉換獨立，Renderer 邊界才將正式數值轉為顯示用 Number，並套用視角轉換。顯示結果、像素、mesh 與快取不得回寫覆蓋正式資料。
 - 指標位置可由視角反轉換產生候選輸入，再依 GEO-001 及後續確認的吸附與指標精度規則建立正式值；不得直接將畫布圖形的位置當作正式座標。
@@ -195,7 +198,7 @@ SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agen
 
 ## 10. 測試策略
 
-目前僅有 `tests/smoke.test.ts`，驗證 TypeScript 測試可在無 DOM 的 Node.js 環境執行。Vitest 使用預設探索規則，未來可在 `packages/*` 內放置 `*.test.ts` 或 `*.spec.ts`。執行測試不包含 TypeScript 型別檢查。
+Vitest 在 Node 執行冒煙、PoC、核心與入口測試。型別檢查另行執行。
 
 下表為後續測試規劃。
 
@@ -211,15 +214,15 @@ SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agen
 
 GitHub Actions 的 `CI`（`.github/workflows/ci.yml`）在以 `main` 為目標的 PR、推送至 `main` 或手動觸發時執行。唯一的 `verify` 工作在 Ubuntu 上使用 Node.js 24，以根目錄 `package-lock.json` 作為 npm 快取依據，僅授予 `contents: read`，限時 15 分鐘。
 
-首次安裝、鎖定檔更新後或需要乾淨安裝時，從根目錄執行 `npm ci`。開發完成後執行 `npm run verify`，依序執行 `npm run typecheck:test`（檢查 `tests/`）、`npm run lint`（委派給 `apps/web` 的 ESLint）、`npm test`、`npm run build`。`verify` 不含安裝步驟，任一檢查失敗即停止並回傳非零結束碼。
+首次安裝、鎖定檔更新後或需要乾淨安裝時，從根目錄執行 `npm ci`。開發完成後執行 `npm run verify`，依序執行 `npm run typecheck:test`（核心、全部測試與 Benchmark）、`npm run lint`（前端、核心、測試與 Benchmark）、`npm test`、`npm run build`。`verify` 不含安裝步驟，任一檢查失敗即停止並回傳非零結束碼。
 
-CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `verify` 保持一致。本機驗證與 GitHub Actions 實際執行結果須分開回報。開發時另可用 `npm run test:watch` 監看變更。整合測試、E2E 及模組依賴方向檢查仍待導入。
+CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `verify` 保持一致。本機驗證與 GitHub Actions 實際執行結果須分開回報。開發時另可用 `npm run test:watch` 監看變更。核心依賴由 ESLint 與 manifest 測試檢查。完整整合測試與 E2E 待導入。
 
 ## 11. 待確認架構決策與技術風險
 
 | TBD | 風險與後續確認 |
 |---|---|
-| 內部精度、運算捨入、分類容差 | 影響全部幾何與 I/O；先定義規則及測試向量，再實作核心 |
+| P40 適用值域、誤差與分類容差 | 影響全部幾何與 I/O；先定義規則及測試向量，再實作核心 |
 | Object/Shape/Arc、Land Layer、命名、群組及陣列 | 影響引用穩定性、清單與批次操作；確認 PRD 3.1/3.5 |
 | Dimension 類型、固定基準與求解演算法 | 多解、衝突、循環關聯；以小型案例 PoC 比較策略 |
 | Undo/Redo 範圍及歷史管理 | 大量關聯物件造成記憶體或不完整還原；比較交易紀錄方式 |
@@ -237,3 +240,5 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 ## 12. 版本紀錄
 
 - 0.2.0（2026-12-28）依 TASK-004 同步數值與座標邊界、約束、交易和資料保存責任。
+
+- 0.3.0（2026-12-28）TASK-006 建立核心套件與驗證流程。

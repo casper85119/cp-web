@@ -1,0 +1,68 @@
+import { expect, test } from 'vitest'
+import Decimal from 'decimal.js'
+import { decimal as d, parseDecimalInput } from '@cp-web/shared'
+
+test('P40 ties to even, independent of external settings', () => {
+  const { precision, rounding } = Decimal
+  try {
+    Decimal.set({ precision: 2, rounding: Decimal.ROUND_UP })
+    const base = '1.' + '0'.repeat(38)
+    expect(d(base + '25').add(d('0')).toString()).toBe(base + '2')
+    expect(d(base + '35').multiply(d('1')).toString()).toBe(base + '4')
+    expect(d('1').divide(d('3')).toString()).toBe('0.' + '3'.repeat(40))
+    expect(Decimal.precision).toBe(2)
+    expect(d('1').constructor).not.toHaveProperty('set')
+  } finally {
+    Decimal.set({ precision, rounding })
+  }
+})
+
+test('immutable arithmetic and exact comparisons', () => {
+  const a = d('-0.1')
+  expect(Object.isFrozen(a)).toBe(true)
+  expect(a.abs()).not.toBe(a)
+  expect(a.negate().add(d('0.2')).equals(d('0.30'))).toBe(true)
+  expect(a.subtract(d('0.2')).toString()).toBe('-0.3')
+  expect(a.multiply(d('10')).toString()).toBe('-1')
+  expect(d('2.25').sqrt().toString()).toBe('1.5')
+  expect(a.compare(d('0'))).toBe(-1)
+  expect(a.add(a.negate()).toString()).toBe('0')
+  expect(a.toString()).toBe('-0.1')
+})
+
+test('invalid inputs and arithmetic range errors', () => {
+  for (const input of [0, null, {}, [], '', ' ', 'NaN', 'Infinity', '-Infinity', '0x1',
+    '1_2', '1.2.3', '1e9000000000000001', '1e-9000000000000001']) {
+    expect(() => d(input as string)).toThrow()
+  }
+  expect(() => d('1').divide(d('0'))).toThrow()
+  expect(() => d('-1').sqrt()).toThrow()
+  expect(() => d('1e9000000000000000').multiply(d('10'))).toThrow()
+  const tiny = d('1e-9000000000000000')
+  expect(() => tiny.divide(d('10'))).toThrow()
+  expect(() => d('1.1e-9000000000000000').subtract(tiny)).toThrow()
+})
+
+test('lossless JSON and lossy renderer boundary', () => {
+  const text = '1.' + '0'.repeat(50) + '1'
+  const a = d(text)
+  expect(JSON.stringify(a)).toBe(JSON.stringify(text))
+  expect(d(JSON.parse(JSON.stringify(a))).equals(a)).toBe(true)
+  expect(a.equals(d('1'))).toBe(false)
+  expect(a.toRendererNumber()).toBe(1)
+  expect(d('-2.5').toRendererNumber()).toBe(-2.5)
+  for (const input of ['1e400', '1e-400']) expect(() => d(input).toRendererNumber()).toThrow()
+})
+
+test('UI scale is independent of numeric precision', () => {
+  for (const [places, text] of ['5', '5.0', '5.00', '5.000', '5.0000'].entries()) {
+    const parsed = parseDecimalInput(text, places)
+    expect(parsed.displayDecimalPlaces).toBe(places)
+    expect(parsed.value.format(places)).toBe(text)
+    expect(parsed.value.toString()).toBe('5')
+  }
+  expect(() => parseDecimalInput('5.0', 0)).toThrow()
+  expect(() => parseDecimalInput('1e2', 4)).toThrow()
+  expect(() => parseDecimalInput('1.23456', 4)).toThrow()
+  expect(d('1.23456').toString()).toBe('1.23456')
+})

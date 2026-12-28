@@ -1,0 +1,10 @@
+{
+  "name": "@cp-web/domain-model",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@cp-web/shared": "0.1.0"
+  }
+}

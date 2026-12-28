@@ -6,8 +6,8 @@
 
 cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需求見 `PRD.md`。
 
-- 根目錄使用 npm Workspaces，涵蓋 `apps/*` 與 `packages/*`。目前只有 `apps/web`，採用 TypeScript、React、Vite 與 ESLint，仍為範例介面。
-- 根目錄已導入 Vitest。NestJS、PixiJS、Three.js、decimal.js 與 Playwright 尚在規劃中。開發前請核對根目錄及相關工作區的 `package.json`。
+- 根目錄使用 npm Workspaces，涵蓋 `apps/*` 與 `packages/*`。前端為 `apps/web`，採用 TypeScript、React、Vite 與 ESLint，仍為範例介面。
+- 根目錄已導入 Vitest。NestJS、PixiJS、Three.js 與 Playwright 尚在規劃中。開發前請核對根目錄及相關工作區的 `package.json`。
 
 ## 核心規格
 
@@ -35,6 +35,9 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 
 ## 架構原則
 
+- 僅透過公開入口引用 @cp-web/domain-model → @cp-web/shared。shared 不依賴其他業務套件，核心禁止依賴 apps、DOM、React、Renderer 或循環引用。
+- 正式值用 shared 的 decimal 從字串建立，遵守 NUM-D01～10。禁止業務模組自行設定 Decimal、以 UI 位數限制運算或引入全域容差。
+
 - Domain Model 是正式業務資料的唯一可信來源。Renderer 僅負責呈現，不得以畫布或場景物件儲存正式資料。
 - 分離 UI、使用者互動、幾何運算、資料模型與檔案處理。Geometry Core 不得依賴 UI 框架或渲染函式庫。
 - 高精度幾何運算使用精確十進位數值，不得任意以 JavaScript `number` 取代。渲染時轉換的數值不得回寫正式資料。
@@ -49,16 +52,16 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 
 專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 與 Pages 部署從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
 
-首次安裝、鎖定檔更新後或需要乾淨安裝時，從根目錄執行 `npm ci`。開發完成後執行 `npm run verify`，依序執行 `npm run typecheck:test`（檢查 `tests/`）、`npm run lint`（委派給 `apps/web` 的 ESLint）、`npm test`、`npm run build`。`verify` 不含安裝步驟，任一檢查失敗即停止並回傳非零結束碼。
+首次安裝、鎖定檔更新後或需要乾淨安裝時，從根目錄執行 `npm ci`。開發完成後執行 `npm run verify`，依序執行 `npm run typecheck:test`（核心、全部測試與 Benchmark）、`npm run lint`（前端、核心、測試與 Benchmark）、`npm test`、`npm run build`。`verify` 不含安裝步驟，任一檢查失敗即停止並回傳非零結束碼。
 
 - 開發伺服器用 `npm run dev`，預覽建置結果用 `npm run preview --workspace=apps/web`。
 - 建置用 `npm run build`，會在前端執行 `tsc -b && vite build`。
 - 單獨執行靜態檢查用 `npm run lint`。
 - 用 `npm test` 在 Node.js 環境執行全部測試一次，失敗時回傳非零結束碼。開發時用 `npm run test:watch` 監看變更。
-- Vitest 自動探索 `tests/` 與未來 `packages/*` 下的 `*.test.ts`、`*.spec.ts`。目前僅有 TypeScript 冒煙測試。
+- Vitest 自動探索 `tests/` 與 `packages/*` 下的 `*.test.ts`、`*.spec.ts`。另用 `npm run benchmark` 手動執行 TASK-005 微基準，不設 CI 時間門檻。
 
 功能完成後執行相關建置、靜態檢查與測試。以繁體中文回報變更、執行指令與結果。驗證機制尚未建立、未執行或失敗時，須說明原因，不得宣稱通過。
 
 ## 待確認事項
 
-內部精度與捨入、各類容差、其餘 Undo / Redo 範圍與歷史管理、匯入匯出格式及 SPEC 解析規則等，見 `PRD.md` 第 10 節。遇到未定需求或架構決策，應列出問題並請人工確認，不得自行定案。
+P40 適用值域、各類容差、其餘 Undo / Redo 範圍與歷史管理、匯入匯出格式及 SPEC 解析規則等，見 `PRD.md` 第 10 節。遇到未定需求或架構決策，應列出問題並請人工確認，不得自行定案。
