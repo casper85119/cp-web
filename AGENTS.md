@@ -41,11 +41,15 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 
 從儲存庫根目錄執行以下指令。
 
-以 `main` 為目標的 PR、推送至 `main` 或手動觸發會啟動 CI。提交前可用 Node.js 24 依序執行 `npm ci`、`npm run typecheck:test`（檢查 `tests/`）、`npm run lint --workspace=apps/web`、`npm test`、`npm run build` 重現檢查。
+以 `main` 為目標的 PR、推送至 `main` 或手動觸發會啟動 CI。CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `verify` 保持一致。
+
+專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 與 Pages 部署從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
+
+首次安裝、鎖定檔更新後或需要乾淨安裝時，從根目錄執行 `npm ci`。開發完成後執行 `npm run verify`，依序執行 `npm run typecheck:test`（檢查 `tests/`）、`npm run lint`（委派給 `apps/web` 的 ESLint）、`npm test`、`npm run build`。`verify` 不含安裝步驟，任一檢查失敗即停止並回傳非零結束碼。
 
 - 開發伺服器用 `npm run dev`，預覽建置結果用 `npm run preview --workspace=apps/web`。
 - 建置用 `npm run build`，會在前端執行 `tsc -b && vite build`。
-- 靜態檢查用 `npm run lint --workspace=apps/web`。
+- 單獨執行靜態檢查用 `npm run lint`。
 - 用 `npm test` 在 Node.js 環境執行全部測試一次，失敗時回傳非零結束碼。開發時用 `npm run test:watch` 監看變更。
 - Vitest 自動探索 `tests/` 與未來 `packages/*` 下的 `*.test.ts`、`*.spec.ts`。目前僅有 TypeScript 冒煙測試。
 

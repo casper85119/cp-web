@@ -22,6 +22,7 @@
 
 ```text
 cp-web/
+├── .nvmrc
 ├── .github/workflows/ci.yml
 ├── .github/workflows/deploy.yml
 ├── AGENTS.md
@@ -50,6 +51,7 @@ cp-web/
 - main.tsx 使用 createRoot 與 StrictMode 掛載 App；App.tsx 為 Vite 範例頁面及計數器，尚無 EDA 功能。
 - TypeScript 設定區分瀏覽器程式與 Node 建置設定，根 tsconfig 引用兩者；Vite base 為 /cp-web；ESLint 檢查 TS/TSX 與 React Hooks。
 - 根目錄使用 Vitest 5 執行測試。根 dev/build 腳本委派前端；前端 build 為 tsc -b && vite build，另有 lint、preview，無 test 腳本。
+- 專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 與 Pages 部署從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
 - deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。CI 與 Pages 部署各自觸發，部署不會等待 CI 通過。
 - apps/server、packages 尚未建立；NestJS、PixiJS、Three.js、decimal.js、Playwright 尚未導入。
 
@@ -203,7 +205,9 @@ SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agen
 
 GitHub Actions 的 `CI`（`.github/workflows/ci.yml`）在以 `main` 為目標的 PR、推送至 `main` 或手動觸發時執行。唯一的 `verify` 工作在 Ubuntu 上使用 Node.js 24，以根目錄 `package-lock.json` 作為 npm 快取依據，僅授予 `contents: read`，限時 15 分鐘。
 
-從根目錄依序執行 `npm ci`、`npm run typecheck:test`（檢查 `tests/`）、`npm run lint --workspace=apps/web`、`npm test`、`npm run build`（含前端型別檢查）。任一步驟失敗即停止後續檢查。開發時另可用 `npm run test:watch` 監看變更。整合測試、E2E 及模組依賴方向檢查仍待導入。
+首次安裝、鎖定檔更新後或需要乾淨安裝時，從根目錄執行 `npm ci`。開發完成後執行 `npm run verify`，依序執行 `npm run typecheck:test`（檢查 `tests/`）、`npm run lint`（委派給 `apps/web` 的 ESLint）、`npm test`、`npm run build`。`verify` 不含安裝步驟，任一檢查失敗即停止並回傳非零結束碼。
+
+CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `verify` 保持一致。本機驗證與 GitHub Actions 實際執行結果須分開回報。開發時另可用 `npm run test:watch` 監看變更。整合測試、E2E 及模組依賴方向檢查仍待導入。
 
 ## 11. 待確認架構決策與技術風險
 
