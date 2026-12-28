@@ -1,9 +1,9 @@
 # CP Web — 系統架構設計
 
-- 版本：0.3.0（Draft，待人工審查）
+- 版本：0.4.0（Draft，待人工審查）
 - 日期：2026-12-28
-- 需求基準：[PRD.md](PRD.md) 0.4.0、[核心數值規格](NUMERICAL_SPEC.md) 0.2.0；開發規範：[AGENTS.md](AGENTS.md)
-- 現況基準：main，commit `e64f836916a25fe88ae92e9915558ccdf208e588`
+- 需求基準：[PRD.md](PRD.md) 0.5.0、[核心數值規格](NUMERICAL_SPEC.md) 0.3.0；開發規範：[AGENTS.md](AGENTS.md)
+- 現況基準：main，commit `d47cd5d8eeb3cd62eb832bf93c65a5dc64439ea1`
 
 PRD 定義產品需求，NUMERICAL_SPEC 定義詳細數值與幾何行為，本文界定架構與模組責任，AGENTS 規範開發流程。
 
@@ -20,7 +20,7 @@ PRD 定義產品需求，NUMERICAL_SPEC 定義詳細數值與幾何行為，本�
 
 ## 2. 目前實際架構（已實作）
 
-根目錄 npm Workspaces 涵蓋 apps/*、packages/*，已建立 apps/web、packages/shared、packages/domain-model。
+根目錄 npm Workspaces 涵蓋 apps/*、packages/*，已建立 apps/web、packages/shared、packages/domain-model、packages/geometry-core。
 
 ```text
 cp-web/
@@ -31,7 +31,7 @@ cp-web/
 ├── PRD.md
 ├── package.json
 ├── package-lock.json
-├── packages/{shared,domain-model}/{src,tests}/
+├── packages/{shared,domain-model,geometry-core}/{src,tests}/
 ├── benchmarks/decimal.bench.ts
 ├── tests/smoke.test.ts
 ├── tests/poc/
@@ -58,7 +58,9 @@ cp-web/
 - 根目錄使用 Vitest 5 執行測試。根 dev/build 腳本委派前端；前端 build 為 tsc -b && vite build，另有 lint、preview，無 test 腳本。
 - 專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 與 Pages 部署從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
 - deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。CI 與 Pages 部署各自觸發，部署不會等待 CI 通過。
-- 已實作 @cp-web/domain-model → @cp-web/shared → decimal.js。私有 workspace 以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。apps/server、NestJS、PixiJS、Three.js、Playwright 尚未導入。
+- 已實作 @cp-web/geometry-core → @cp-web/domain-model → @cp-web/shared → decimal.js。私有 workspace 以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。apps/server、NestJS、PixiJS、Three.js、Playwright 尚未導入。
+
+geometry-core 也直接引用 shared。依 GEO-D01～15，domain-model 驗證並凍結 LineComponent、ArcComponent，arcComponent 僅收標準方向角。geometry-core 的 createArc 接受未正規化方向，提供點、向量、角度、量測、BoundingBox2D 和 Transform2D。世界包圍盒先轉換實際幾何再求極值，不能用局部包圍盒四角代替，也不調整 Position。GEO-004 重建流程仍待 Shape 與 Application Core 實作。
 
 ## 3. 預計 Monorepo 結構
 
@@ -222,8 +224,8 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 
 | TBD | 風險與後續確認 |
 |---|---|
-| P40 適用值域、誤差與分類容差 | 影響全部幾何與 I/O；先定義規則及測試向量，再實作核心 |
-| Object/Shape/Arc、Land Layer、命名、群組及陣列 | 影響引用穩定性、清單與批次操作；確認 PRD 3.1/3.5 |
+| P40 適用值域、誤差與分類容差 | 影響全部幾何與 I/O；尚須以代表性產品資料驗證 |
+| Object/Shape、Land Layer、命名、群組及陣列 | 影響引用穩定性、清單與批次操作；確認 PRD 3.1/3.5 |
 | Dimension 類型、固定基準與求解演算法 | 多解、衝突、循環關聯；以小型案例 PoC 比較策略 |
 | Undo/Redo 範圍及歷史管理 | 大量關聯物件造成記憶體或不完整還原；比較交易紀錄方式 |
 | Hit Test、Zoom、Filter、鎖定、分頁及選取規則 | UI 與正式資料可能混淆；確認狀態歸屬及互動語意 |
@@ -242,3 +244,5 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 - 0.2.0（2026-12-28）依 TASK-004 同步數值與座標邊界、約束、交易和資料保存責任。
 
 - 0.3.0（2026-12-28）TASK-006 建立核心套件與驗證流程。
+
+- 0.4.0（2026-12-28）TASK-007 新增 geometry-core 與正式幾何資料邊界。

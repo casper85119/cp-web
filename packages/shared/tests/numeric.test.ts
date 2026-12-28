@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import Decimal from 'decimal.js'
-import { decimal as d, parseDecimalInput } from '@cp-web/shared'
+import { decimal as d, parseDecimalInput, modularSum, pi } from '@cp-web/shared'
 
 test('P40 ties to even, independent of external settings', () => {
   const { precision, rounding } = Decimal
@@ -80,4 +80,15 @@ test('fixed output budget includes sign, decimal point and fractional digits', (
   expect(() => d('-1e999994').format(4)).toThrow(/budget/)
   expect(() => d('1e999995').format(4)).toThrow(/budget/)
   expect(d('1e999994').format(4).length).toBe(1_000_000)
+})
+
+test('private P40 trig and exact remainder budgets', () => {
+  expect(String(pi)).toBe('3.141592653589793238462643383279502884197')
+  expect(Object.isFrozen(pi)).toBe(true)
+  expect(pi.constructor).not.toHaveProperty('set')
+  expect(String(d('1').atan2(d('0')))).toBe('1.570796326794896619231321691639751442099')
+  expect(String(modularSum(d('1e9999'), d('-1'), d('360')))).toBe('279')
+  expect(() => modularSum(d('1e10000'), d('0'), d('360'))).toThrow(RangeError)
+  expect(() => d('1e101').sin()).toThrow(RangeError)
+  expect(() => d('1.' + '2'.repeat(500)).cos()).toThrow(RangeError)
 })

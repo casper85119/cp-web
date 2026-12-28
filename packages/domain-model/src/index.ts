@@ -91,3 +91,31 @@ export type Vector2D = ReturnType<typeof vector2D>
 export function equal2D(a: Point2D | Vector2D, b: Point2D | Vector2D) {
   return a.kind === b.kind && a.x.equals(b.x) && a.y.equals(b.y)
 }
+
+function snapshot(point: Point2D) {
+  if (point.kind !== 'point') throw new TypeError('Expected Point2D')
+  return point2D(point.x, point.y)
+}
+
+export function lineComponent(start: Point2D, end: Point2D) {
+  const a = snapshot(start)
+  const b = snapshot(end)
+  if (equal2D(a, b)) throw new RangeError('Coincident line endpoints')
+  return Object.freeze({ kind: 'line' as const, start: a, end: b })
+}
+
+// Storage accepts only canonical directions. Geometry Core normalizes raw angles.
+export function arcComponent(center: Point2D, radius: DecimalValue,
+  startAngle: DecimalValue, sweepAngle: DecimalValue) {
+  const origin = snapshot(center)
+  if (![radius, startAngle, sweepAngle].every(isDecimalValue)) throw new TypeError('Expected decimals')
+  const zero = decimal('0')
+  const turn = decimal('360')
+  if (radius.compare(zero) <= 0) throw new RangeError('Non-positive radius')
+  if (startAngle.compare(zero) < 0 || startAngle.compare(turn) >= 0) throw new RangeError('Invalid direction')
+  if (sweepAngle.equals(zero) || sweepAngle.abs().compare(turn) > 0) throw new RangeError('Invalid sweep')
+  return Object.freeze({ kind: 'arc' as const, center: origin, radius, startAngle, sweepAngle })
+}
+
+export type LineComponent = ReturnType<typeof lineComponent>
+export type ArcComponent = ReturnType<typeof arcComponent>

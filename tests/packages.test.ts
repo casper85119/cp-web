@@ -7,6 +7,9 @@ import { expect, test } from 'vitest'
 test('workspace dependencies point downwards', () => {
   const dependencies = (name: string) =>
     JSON.parse(readFileSync('packages/' + name + '/package.json', 'utf8')).dependencies
+  expect(dependencies('geometry-core')).toEqual({
+    '@cp-web/shared': '0.1.0', '@cp-web/domain-model': '0.1.0',
+  })
   expect(dependencies('shared')).toEqual({ 'decimal.js': '10.6.0' })
   expect(dependencies('domain-model')).toEqual({ '@cp-web/shared': '0.1.0' })
 })
@@ -25,16 +28,20 @@ test('Node 24 and Vite resolve the public TypeScript entries without aliases', a
 
 test('core import rules reject traversal, deep imports and dynamic loading', async () => {
   const eslint = new ESLint()
-  for (const name of ['shared', 'domain-model']) {
+  for (const name of ['shared', 'domain-model', 'geometry-core']) {
     const allowed = name === 'shared' ? 'decimal.js' : '@cp-web/shared'
     const forbidden = name === 'shared' ? '@cp-web/domain-model' : 'decimal.js'
     const cases = [
+      ...(name === 'geometry-core' ? [] : ["import '@cp-web/geometry-core'"]),
+      "import '@cp-web/domain-model/src/index.ts'", "import '../../apps/web'",
+      "import 'three'", "import 'pixi.js'", "import './%2e%2e/shared'",
       "import './../../../apps/web/src/main.tsx'", "export * from './a/../../shared/src'",
       "import '@cp-web/shared/src/index.ts'", "import 'react'", "import '@cp-web/renderer'",
       "void import('react')", "void import(path)", "require('react')", "import '" + forbidden + "'",
     ]
     const [result] = await eslint.lintText([
       "import './local.ts'", "import '" + allowed + "'", ...cases,
+      ...(name === 'geometry-core' ? ["import '@cp-web/domain-model'"] : []),
     ].join('\n'), { filePath: 'packages/' + name + '/src/example.ts' })
     expect(result.messages.map(message => message.line)).toEqual(cases.map((_, i) => i + 3))
   }
