@@ -1,6 +1,6 @@
 # CP Web — Product Requirements Document (PRD)
 
-- 文件版本：0.3.0
+- 文件版本：0.4.0
 - 狀態：Draft / 初步需求輪廓（已納入 Demo_1 介面參考）
 - 建立日期：2026-12-24
 - 產品定位：雲端版 EDA Footprint 繪製、檢查與規格解析工具（專案代稱：CP Web）
@@ -454,7 +454,7 @@ Demo_1 的右下方有獨立 `FILTER` 區域，可見以下條件：
 | Backend Framework | NestJS | API、服務及模組管理 |
 | 2D Rendering | PixiJS | 2D Canvas |
 | 3D Rendering | Three.js | 3D Canvas |
-| Decimal Arithmetic | decimal.js | 高精度十進位運算 |
+| Decimal Arithmetic | decimal.js（已確認，見 NUM-D01～10） | 高精度十進位運算 |
 | Lossless JSON | lossless-json（選配） | 相容既有高精度 JSON Number |
 | Unit / Integration Test | Vitest | 自動化測試 |
 | E2E Test | Playwright | 瀏覽器操作測試 |
@@ -628,7 +628,8 @@ cp-web/
 - [ ] Dimension 各種尺寸類型及顯示規則。
 - [ ] Dimension 引用失效、拓樸變更與求解演算法。
 - [x] 世界座標、零件單位、輸入精度及副值換算捨入規格。
-- [ ] 內部有效位數、捨入、誤差控制與各類容差。
+- [x] 初始內部有效位數與捨入策略（NUM-D）。
+- [ ] 業務值域、誤差控制與各類容差。
 - [ ] 2D Canvas 繪圖、選取及編輯流程。
 - [ ] Hit Test 容許範圍及重疊優先順序。
 - [ ] Object List 樹狀結構及操作規則。
@@ -659,3 +660,4 @@ cp-web/
 | 0.1.0 | 2026-12-24 | 初步整理產品需求、領域模型、技術方向及開發階段。 |
 | 0.2.0 | 2026-12-24 | 專案名稱統一為 `cp-web`；依 Demo_1 補充工作區版面、文件分頁、功能選單、Object List 階層／陣列、Filter 面板及 Canvas 標註的可觀察需求，並將無法由截圖確認的部分列為 TBD。 |
 | 0.3.0 | 2026-12-28 | TASK-004 納入零件環境設定、精度、座標、視角、尺寸約束、交易與資料保存規則。 |
+| 0.4.0 | 2026-12-28 | TASK-006 同步正式數值策略確認狀態。 |

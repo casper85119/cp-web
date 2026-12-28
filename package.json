@@ -8,8 +8,8 @@
     "build": "npm run build --workspace=apps/web",
     "test": "vitest run",
     "test:watch": "vitest --watch",
-    "typecheck:test": "tsc -p tests/tsconfig.json",
-    "lint": "npm run lint --workspace=apps/web",
+    "typecheck:test": "tsc -p packages/shared && tsc -p packages/domain-model && tsc -p tests",
+    "lint": "npm run lint --workspace=apps/web && eslint packages tests benchmarks",
     "verify": "npm run typecheck:test && npm run lint && npm test && npm run build",
     "benchmark": "vitest bench --run --reporter=verbose --silent=false"
   },
@@ -23,9 +23,13 @@
     "packages/*"
   ],
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/node": "^26.6.12",
     "decimal.js": "10.6.0",
+    "eslint": "10.17.0",
     "typescript": "~6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.5",
     "vitest": "^5.1.2"
   },
   "engines": {
