@@ -22,7 +22,7 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 1. 更新遠端分支資訊，從最新的 `origin/main` 建立獨立的任務分支。
 2. 執行與變更相關的建置、靜態檢查與測試。若驗證失敗，停止提交並回報原因。若尚無驗證機制，明確列出缺項並執行其他可用檢查。
 3. 相關檢查通過後，僅提交本次任務的變更，推送至對應的遠端任務分支並設定 upstream。
-4. 建立以 `main` 為目標的 Pull Request（PR），標題使用英文，說明使用繁體中文。回報 PR 連結與驗證結果，等待人工審查。
+4. 建立以 `main` 為目標的 Pull Request（PR），標題使用英文，說明使用繁體中文。回報 PR 連結，分別列出本機驗證結果與 GitHub Actions 的 CI 狀態。若尚未觸發、執行中或無法查詢，請明確說明，等待人工審查。
 
 下列操作須另取得明確授權：
 
@@ -40,6 +40,8 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 ## 指令與驗證
 
 從儲存庫根目錄執行以下指令。
+
+以 `main` 為目標的 PR、推送至 `main` 或手動觸發會啟動 CI。提交前可用 Node.js 24 依序執行 `npm ci`、`npm run typecheck:test`（檢查 `tests/`）、`npm run lint --workspace=apps/web`、`npm test`、`npm run build` 重現檢查。
 
 - 開發伺服器用 `npm run dev`，預覽建置結果用 `npm run preview --workspace=apps/web`。
 - 建置用 `npm run build`，會在前端執行 `tsc -b && vite build`。
