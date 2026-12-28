@@ -10,7 +10,8 @@
     "test:watch": "vitest --watch",
     "typecheck:test": "tsc -p tests/tsconfig.json",
     "lint": "npm run lint --workspace=apps/web",
-    "verify": "npm run typecheck:test && npm run lint && npm test && npm run build"
+    "verify": "npm run typecheck:test && npm run lint && npm test && npm run build",
+    "benchmark": "vitest bench --run --reporter=verbose --silent=false"
   },
   "keywords": [],
   "author": "",
@@ -23,6 +24,7 @@
   ],
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "decimal.js": "10.6.0",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   },
