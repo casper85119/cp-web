@@ -1,9 +1,11 @@
 # CP Web — 系統架構設計
 
-- 版本：0.1.0（Draft，待人工審查）
-- 日期：2026-12-24
-- 需求基準：[PRD.md](PRD.md) 0.2.0；開發規範：[AGENTS.md](AGENTS.md)
-- 現況基準：main，commit `d99f02f332ad8cc1993438191356c0dc3720f4ed`
+- 版本：0.2.0（Draft，待人工審查）
+- 日期：2026-12-28
+- 需求基準：[PRD.md](PRD.md) 0.3.0、[核心數值規格](NUMERICAL_SPEC.md) 0.1.0；開發規範：[AGENTS.md](AGENTS.md)
+- 現況基準：main，commit `163ce3a1a91e3c82545bc54d2703a136dd249d3f`
+
+PRD 定義產品需求，NUMERICAL_SPEC 定義詳細數值與幾何行為，本文界定架構與模組責任，AGENTS 規範開發流程。
 
 本文以「已實作」描述可由儲存庫確認的內容；「預計」描述目標架構及建議責任邊界；「TBD」表示尚須人工確認。本文不新增產品需求、不代表功能已完成，也不授權安裝套件或提前實作。若與 PRD 或 AGENTS 衝突，應停止相關設計並依 PRD 第 11 節確認。
 
@@ -127,7 +129,8 @@ Domain Model 預計涵蓋 Outline、Lead、Land、Board；Rectangle、Circle、O
 flowchart TD
     UI["React UI / Canvas 輸入"] --> I["Interaction：操作意圖"]
     I --> A["Application Command"]
-    A --> G["Geometry / Constraint 驗證"]
+    A --> C["Candidate State"]
+    C --> G["Geometry / Constraint 驗證"]
     G --> V{"驗證成功？"}
     V -->|否| E["回報診斷，不提交"]
     V -->|是| D["Domain Model 一致提交"]
@@ -135,34 +138,37 @@ flowchart TD
     P --> R2["2D Renderer"]
     P --> R3["3D Renderer"]
     P --> L["Object List / 屬性介面"]
-    A --> H["交易歷史"]
+    D --> H["適用的交易歷史"]
 ```
 
 圖中歷史只記錄成功且屬於歷史範圍的交易，與正式提交保持一致。選單、屬性編輯及清單也可直接送出 Command；畫布輸入先經 interaction 解讀。Renderer 以穩定識別對應圖形，收到提交結果後更新或重建投影，不反向寫入模型。Undo/Redo 走相同投影更新路徑。
 
-選取、hover、Zoom、操作模式及未完成繪圖預覽屬操作或視圖狀態，原則上不改正式幾何。清單與畫布共用選取狀態；Filter 與分頁的作用範圍、持久化及歷史語意待確認。Hit Test 可由視圖提供候選識別，再由 interaction 與 geometry-core 依正式幾何及已確認規則判定；容許範圍、優先順序與空間索引 TBD。
+中鍵 Pan 與游標中心 Zoom 只更新 View Transform（INT-002～003）。選取、hover、操作模式及未完成繪圖預覽屬操作或視圖狀態，原則上不改正式幾何。清單與畫布共用選取狀態；Filter 與分頁的作用範圍、持久化及歷史語意待確認。Hit Test 可由視圖提供候選識別，再由 interaction 與 geometry-core 依正式幾何及已確認規則判定；容許範圍、優先順序與空間索引 TBD。
 
 ## 7. 高精度數值與渲染邊界（預計）
 
 - 正式幾何座標、長度、尺寸與運算使用精確十進位策略；decimal.js 為 PRD 建議選型，尚未安裝。數值型別的共用方式待 PoC。
-- 不先用 Number 解析高精度輸入再轉 Decimal。PRD 建議十進位字串交換及持久化；這是方向，不是已定案的 schema。若需相容高精度 JSON Number，評估 lossless-json。
-- Renderer 邊界才將正式數值轉為顯示用 Number，並套用視角轉換。顯示結果、像素、mesh 與快取不得回寫覆蓋正式資料。
-- 指標位置可由視角反轉換產生候選輸入，再依待確認的座標、吸附及精度規則建立正式值；不得直接將畫布圖形的位置當作正式座標。
+- 不先用 Number 解析高精度輸入再轉 Decimal。file-format 依 SER-001 以十進位字串交換及保存 JSON 高精度幾何值，分開保留正式值與顯示資訊並驗證往返。完整 Schema 待定。若需相容高精度 JSON Number，評估 lossless-json。
+- Local Components 與 Shape Parameters 以局部包圍盒中心為定位基準，透過 Object Transform 映射到 World。非對稱修改須同步重建中心與定位，保持參數、Component、Dimension 一致。World 到 Screen 的轉換獨立，Renderer 邊界才將正式數值轉為顯示用 Number，並套用視角轉換。顯示結果、像素、mesh 與快取不得回寫覆蓋正式資料。
+- 指標位置可由視角反轉換產生候選輸入，再依 GEO-001 及後續確認的吸附與指標精度規則建立正式值；不得直接將畫布圖形的位置當作正式座標。
 - 十進位運算不代表所有弧線、角度或交點皆可有限位精確表示；須確認中間運算精度、容差與捨入時機。
-- 座標原點、軸向、單位、角度表示、精度位數、捨入與格式化規則均 TBD。
+- Domain Model 以零件主單位保存正式長度。Geometry Core 與 Constraint Engine 使用主單位，遵循 GEO 的固定世界座標、局部中心與角度規則。UI 輸入位數不限制內部運算，互動容差與正式容差分離。
+- Application Core 獨立驗證環境鎖定與 Save 條件，依 ENV-004～009 處理設定及歷史交易。
 
 ## 8. Dimension、Constraint Engine 與 Undo/Redo（預計）
 
-Dimension 保存關聯 Object/Component 的識別與約束參數，顯示位置獨立。Linear Dimension 支援單物件尺寸及物件間距；Leader Dimension 對應 Arc 的半徑或直徑，細節遵循 PRD 3.2 的待確認事項。
+依 DIM-001～004 分離目標、實測、副值、格式及 SPEC 來源。求解失敗不得覆寫目標或清空副值。Dimension 保存關聯 Object/Component 的識別與約束參數，顯示位置獨立。Linear Dimension 支援單物件尺寸及物件間距；Leader Dimension 對應 Arc 的半徑或直徑，細節遵循 PRD 3.2 的待確認事項。
 
 修改流程：
 1. Command 接收尺寸修改意圖，讀取當前模型及相關約束。
 2. Constraint Engine 分析直接與間接關聯（例如 A-B 與 B-C），產生候選幾何變更及診斷。
 3. Geometry Core 驗證候選幾何；Constraint Engine 檢查其他既有 Dimension 是否仍成立。
-4. 成功才由 application-core 一致提交 Dimension 與所有受影響幾何；衝突或無法確認的結果不應默默覆蓋其他尺寸。
-5. 對應的歷史交易必須能完整還原與重做所有相關資料，並同步更新畫布與清單。
+4. 成功才由 application-core 一致提交 Dimension 與所有受影響幾何；驗證失敗完整拒絕，不得部分提交。
+5. 單次修改以同一交易完整還原與重做所有相關資料，包含定位、副值及顯示資訊（CON-007～008），並同步更新畫布與清單。
 
-欠約束、多解、過度約束、無解、鎖定物件、刪除引用及循環關聯須有測試與明確診斷；求解演算法、固定基準、優先順序、衝突時是否允許人工解除約束均 TBD。
+依 CON-002～006，P0 強制保持其他目標與約束及幾何合法性。依序優先固定中心、平移關聯物件、固定側邊、調整可變且未受約束的尺寸，必要改尺寸時優先維持外部總尺寸端點。無可接受解則拒絕並提示。同層依影響物件數、變更幅度及可重現順序選解。
+
+欠約束、多解、過度約束、無解、鎖定物件、刪除引用及循環關聯須有測試與明確診斷；求解演算法、圖結構與同層量化及最終選擇方法仍 TBD。
 
 Undo/Redo 的責任在 application-core，而非 Renderer。可評估差異紀錄、可逆 Command 或快照；尚不選定歷史資料結構。需保證重做不因重新求解而意外改變已確認結果。歷史上限、操作合併、失敗操作紀錄、分頁隔離、儲存與載入後的歷史處理仍待確認。重要 Command 從初期設計即考量交易邊界，即使完整 Undo/Redo 依 PRD Phase 3 實作。
 
@@ -183,7 +189,7 @@ flowchart TD
     D --> O["file-format 匯出"]
 ```
 
-SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agent、支援格式、解析方法、信心度、來源追蹤及人工確認時機仍 TBD。候選資料與正式模型隔離；保留來源與診斷為建議方向，不定義欄位格式。資料缺漏、矛盾、模糊或單位不明不得擅自補成正式尺寸。
+SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agent、支援格式、解析方法、信心度、來源追蹤及人工確認時機仍 TBD。候選資料與正式模型隔離；依 SER-002～003 保留原始數值、尾零及單位，解析不得套用 UI 位數截斷。超出輸入精度時的正式套用方式及診斷欄位待定。資料缺漏、矛盾、模糊或單位不明不得擅自補成正式尺寸。
 
 驗證層次：file-format 檢查格式與版本；domain-model 檢查結構及引用；geometry-core 檢查幾何有效性；constraint-engine 檢查尺寸一致性；application-core 統一控制提交。SPEC 映射規則尚待確認，不等同 Footprint 檔案解析。前端不得信任未驗證的 API 結果；後端亦不得僅依賴前端驗證。匯出從正式模型讀取，不能從 Renderer 反推。格式版本、未知欄位、相容性、單位轉換及錯誤政策 TBD。
 
@@ -213,9 +219,9 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 
 | TBD | 風險與後續確認 |
 |---|---|
-| 座標、單位、精度、捨入、容差 | 影響全部幾何與 I/O；先定義規則及測試向量，再實作核心 |
+| 內部精度、運算捨入、分類容差 | 影響全部幾何與 I/O；先定義規則及測試向量，再實作核心 |
 | Object/Shape/Arc、Land Layer、命名、群組及陣列 | 影響引用穩定性、清單與批次操作；確認 PRD 3.1/3.5 |
-| Dimension 語意、固定基準與求解演算法 | 多解、衝突、循環關聯；以小型案例 PoC 比較策略 |
+| Dimension 類型、固定基準與求解演算法 | 多解、衝突、循環關聯；以小型案例 PoC 比較策略 |
 | Undo/Redo 範圍及歷史管理 | 大量關聯物件造成記憶體或不完整還原；比較交易紀錄方式 |
 | Hit Test、Zoom、Filter、鎖定、分頁及選取規則 | UI 與正式資料可能混淆；確認狀態歸屬及互動語意 |
 | 3D 生成與資料來源 | 2D 資料不足以推導高度、材料；不可自行補值 |
@@ -226,4 +232,8 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 | 工具鏈及部署 | ESM/CJS、Workspace exports、瀏覽器/Node 相容性、後端部署與 PR 合併限制 需另行確認 |
 | PRD 階段與交易設計 | Phase 2 已有 Dimension 修改、Phase 3 才完整 Undo/Redo；初期須預留一致交易邊界，具體階段驗收待人工確認 |
 
-目前未發現必須直接修改 PRD 或 AGENTS 的明確矛盾。上述為未決事項及階段銜接風險，不視為新增需求。各項決策應經人工確認，必要時依 PRD 第 11 節更新規格與本文，再進入實作。
+上述為未決事項及階段銜接風險，不視為新增需求。各項決策應經人工確認，必要時依 PRD 第 11 節更新規格與本文，再進入實作。
+
+## 12. 版本紀錄
+
+- 0.2.0（2026-12-28）依 TASK-004 同步數值與座標邊界、約束、交易和資料保存責任。

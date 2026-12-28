@@ -9,6 +9,10 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 - 根目錄使用 npm Workspaces，涵蓋 `apps/*` 與 `packages/*`。目前只有 `apps/web`，採用 TypeScript、React、Vite 與 ESLint，仍為範例介面。
 - 根目錄已導入 Vitest。NestJS、PixiJS、Three.js、decimal.js 與 Playwright 尚在規劃中。開發前請核對根目錄及相關工作區的 `package.json`。
 
+## 核心規格
+
+涉及數值、單位、座標、幾何、Dimension、Constraint、Interaction 或序列化的任務，必須先閱讀 [NUMERICAL_SPEC.md](NUMERICAL_SPEC.md)，不得違反已確認規格或自行定案 TBD。相關規格變更須經人工確認，並同步更新受影響的產品需求、架構、詳細規格及開發規範。
+
 ## 修改範圍與授權
 
 - 修改前先閱讀相關規格、程式碼與設定，理解既有架構，沿用設計模式與命名方式。程式碼識別名稱使用英文。
@@ -57,4 +61,4 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 
 ## 待確認事項
 
-座標原點、單位、精度與捨入規則、Undo / Redo 範圍與歷史管理、匯入匯出格式及 SPEC 解析規則等，見 `PRD.md` 第 10 節。遇到未定需求或架構決策，應列出問題並請人工確認，不得自行定案。
+內部精度與捨入、各類容差、其餘 Undo / Redo 範圍與歷史管理、匯入匯出格式及 SPEC 解析規則等，見 `PRD.md` 第 10 節。遇到未定需求或架構決策，應列出問題並請人工確認，不得自行定案。
