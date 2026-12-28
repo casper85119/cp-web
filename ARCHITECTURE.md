@@ -22,6 +22,7 @@
 
 ```text
 cp-web/
+├── .github/workflows/ci.yml
 ├── .github/workflows/deploy.yml
 ├── AGENTS.md
 ├── PRD.md
@@ -49,7 +50,7 @@ cp-web/
 - main.tsx 使用 createRoot 與 StrictMode 掛載 App；App.tsx 為 Vite 範例頁面及計數器，尚無 EDA 功能。
 - TypeScript 設定區分瀏覽器程式與 Node 建置設定，根 tsconfig 引用兩者；Vite base 為 /cp-web；ESLint 檢查 TS/TSX 與 React Hooks。
 - 根目錄使用 Vitest 5 執行測試。根 dev/build 腳本委派前端；前端 build 為 tsc -b && vite build，另有 lint、preview，無 test 腳本。
-- deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。這不是 NestJS 後端部署，也未設定 PR 專用測試流程。
+- deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。CI 與 Pages 部署各自觸發，部署不會等待 CI 通過。
 - apps/server、packages 尚未建立；NestJS、PixiJS、Three.js、decimal.js、Playwright 尚未導入。
 
 ## 3. 預計 Monorepo 結構
@@ -200,7 +201,9 @@ SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agen
 
 對應 PRD AC-001～013：模型及幾何對應 001/002；2D、清單、Zoom、Hit Test 對應 003～006；Dimension/Constraint 對應 007～009；歷史對應 010；I/O、3D、SPEC 對應 011～013。測試數值與效能門檻須在規格確認後制定，不自行假設。
 
-從根目錄執行 `npm ci` 後，用 `npm test` 執行全部測試一次，失敗時回傳非零結束碼。開發時用 `npm run test:watch` 監看變更。另用 `npm run build` 和 `npm run lint --workspace=apps/web` 驗證前端。未來 CI 應在 PR 執行型別檢查、lint、單元及必要整合/E2E，並檢查模組依賴方向；目前尚未建立該機制，不代表已通過。
+GitHub Actions 的 `CI`（`.github/workflows/ci.yml`）在以 `main` 為目標的 PR、推送至 `main` 或手動觸發時執行。唯一的 `verify` 工作在 Ubuntu 上使用 Node.js 24，以根目錄 `package-lock.json` 作為 npm 快取依據，僅授予 `contents: read`，限時 15 分鐘。
+
+從根目錄依序執行 `npm ci`、`npm run typecheck:test`（檢查 `tests/`）、`npm run lint --workspace=apps/web`、`npm test`、`npm run build`（含前端型別檢查）。任一步驟失敗即停止後續檢查。開發時另可用 `npm run test:watch` 監看變更。整合測試、E2E 及模組依賴方向檢查仍待導入。
 
 ## 11. 待確認架構決策與技術風險
 
@@ -216,7 +219,7 @@ SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agen
 | SPEC 解析及人工確認 | AI 誤判、來源不明；候選隔離與驗證，不擅定解析規則 |
 | 前後端資料所有權與同步 | 多文件、並行編輯、API、儲存、使用者及權限尚未定義；唯一可信來源原則不等同已決定伺服器或瀏覽器為持久化權威 |
 | 效能及渲染資源 | 大量圖形、React 重繪、GPU 資源與求解延遲；評估批次更新、索引及資源生命週期 |
-| 工具鏈及部署 | ESM/CJS、Workspace exports、瀏覽器/Node 相容性、後端部署與 PR CI 需另行確認 |
+| 工具鏈及部署 | ESM/CJS、Workspace exports、瀏覽器/Node 相容性、後端部署與 PR 合併限制 需另行確認 |
 | PRD 階段與交易設計 | Phase 2 已有 Dimension 修改、Phase 3 才完整 Undo/Redo；初期須預留一致交易邊界，具體階段驗收待人工確認 |
 
 目前未發現必須直接修改 PRD 或 AGENTS 的明確矛盾。上述為未決事項及階段銜接風險，不視為新增需求。各項決策應經人工確認，必要時依 PRD 第 11 節更新規格與本文，再進入實作。
