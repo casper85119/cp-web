@@ -1,13 +1,13 @@
 # CP Web 核心數值、座標與幾何行為規格
 
-- 版本：0.3.1
+- 版本：0.4.1
 - 更新日期：2026-12-28
 - 狀態：Confirmed Specification（僅限本文已確認條款）
 - 建立日期：2026-12-28
-- 基準：main `d47cd5d8eeb3cd62eb832bf93c65a5dc64439ea1`
+- 基準：main `c6228ac06cb2921d1df535c97a5697edf12147fd`
 - 相關文件：[產品需求](PRD.md)、[系統架構](ARCHITECTURE.md)
 
-下列需求以固定 ID 引用。標示「限制」的條款為實作必須遵守的邊界。TBD 與技術候選方案尚未定案。本次實作範圍見 NUM-D 與 GEO-D，其他驗收案例供後續開發使用。
+下列需求以固定 ID 引用。標示「限制」的條款為實作必須遵守的邊界。TBD 與技術候選方案尚未定案。本次實作範圍見 NUM-D、GEO-D 與 SHP-D，其他驗收案例供後續開發使用。
 
 ## ENV　零件環境設定
 
@@ -127,6 +127,78 @@
 - 上述精確中間運算取自 DecimalValue 的標準字串。轉 BigInt 前限制每個未展開係數至 10,000 個十進位數字（含小數點前後的零，不含符號、小數點與指數）。超出預算拋 RangeError。字串轉換本身仍隨輸入長度耗用資源。平方差每項係數絕對值小於 2 × 10²⁰⁰⁰⁰。冪差超過 20,001 時，若已有非零累計值，所有低次項合計也無法改變正負，直接判斷。若累計為零則由下一項重新開始。這些預算僅限制中間計算，不定義產品尺寸範圍或產品容差。
 - 回歸測試見 packages/geometry-core/tests/review.test.ts。中點與臨界比較採獨立精確值及布林結果，未變更一般三角函數測試門檻。各功能的正式產品容差、適用值域仍 TBD。
 
+## SHP　標準 Shape（TASK-008 已確認並實作）
+
+| ID | 正式決策 |
+|---|---|
+| SHP-D01 | Parameters 為標準 Shape 的主要幾何來源，Local Components 由 Parameters 一致生成。 |
+| SHP-D02 | 使用 Discriminated Union、Factory 與純函式。 |
+| SHP-D03 | Shape 不直接保存 Transform，使用獨立 Transform / PlacedShape。 |
+| SHP-D04 | Rectangle 正式參數為 Width、Height。 |
+| SHP-D05 | Circle 正式參數為 Radius。 |
+| SHP-D06 | Oblong 正式參數為 Width、Height，建立時自動判斷水平或垂直方向。 |
+| SHP-D07 | 拒絕 Oblong 退化為 Circle，不允許零長度 Line。 |
+| SHP-D08 | DShape 由三條 Line 與一個固定半圓 Arc 組成，額外保存 Direction。 |
+| SHP-D09 | 拒絕 DShape 退化或非法尺寸。 |
+| SHP-D10 | Local Components 使用固定起點、固定順序及 CCW 方向。 |
+| SHP-D11 | 使用穩定語意 Component Key，不使用陣列 Index 或每次重新產生 UUID。 |
+| SHP-D12 | 禁止獨立修改 Component，必須透過 Shape 重建。 |
+| SHP-D13 | 標準 Shape 直接生成以 Local Bounds Center 為原點的幾何，支援非對稱修改後的中心補償。 |
+| SHP-D14 | 預設尺寸修改固定中心。 |
+| SHP-D15 | 支援固定中心、左、右、上、下的尺寸修改。 |
+| SHP-D16 | Anchor 使用 Local Coordinate，不使用 World AABB 方位。 |
+| SHP-D17 | 正式 Local Components 必須精確封閉。 |
+| SHP-D18 | 使用不可變純函式建立新候選資料，失敗拋出適當錯誤，原始資料不變。 |
+| SHP-D19 | Oblong 建立後禁止跨水平／垂直方向修改。 |
+| SHP-D20 | Oblong Component Key 使用局部方位識別。 |
+| SHP-D21 | DShape Direction 為 Local Geometry 屬性，Rotation 獨立保存。 |
+| SHP-D22 | DShape 建立後禁止修改 Direction。 |
+| SHP-D23 | DShape Component Key 使用局部方位識別。 |
+| SHP-D24 | DShape 兩點方向判斷使用主要位移軸，絕對位移相等時 X 軸優先。 |
+| SHP-D25 | DShape 手動繪製第一點為中心，第二點為 Bounding Box 角落，同時決定尺寸及方向。 |
+
+### 局部輪廓與尺寸
+
+正式尺寸為嚴格正的 DecimalValue。設半寬 a=W/2、半高 b=H/2。除 Circle 外，從 bottom 起點依 bottom、right、top、left 逆時針連接，最後回到起點。鍵只在同一 Shape 內唯一，旋轉不重新命名。每條線使用正式非零長度 Line，半圓均掃掠 +180°。
+
+| Shape | 參數與局部幾何 |
+|---|---|
+| Rectangle | W、H 可相等或互換長短。依 (−a,−b)、(a,−b)、(a,b)、(−a,b) 連線。 |
+| Circle | 唯一參數 R。鍵 arc，圓心 (0,0)，起始 0°，掃掠 +360°。包圍盒兩軸為 [−R,R]，直徑 2R。 |
+| Horizontal Oblong | W>H。左右半圓，半徑 b，上下相切直線長 W−H。 |
+| Vertical Oblong | H>W。上下半圓，半徑 a，左右相切直線長 H−W。 |
+| DShape | W、H 及指定方向。只有該側為半圓。左右要求 W>b，兩平行線長 W−b。上下要求 H>a，兩平行線長 H−a。第三條線垂直封口。允許正方形及半圓朝向較短軸。 |
+
+| 局部半圓鍵 | 圓心 | 半徑 | 起始角 |
+|---|---|---|---|
+| bottom | (0,−b+a) | a | 180° |
+| right | (a−b,0) | b | 270° |
+| top | (0,b−a) | a | 0° |
+| left | (−a+b,0) | b | 90° |
+
+半圓取代對應邊，相鄰直線以半圓端點為切點。除 Circle 外實際局部包圍盒必須等於 (−a,−b,a,b)。所有局部中心均精確為 (0,0)。起終點逐一精確相等，不使用容差修補。
+
+### 定位與尺寸修改
+
+PlacedShape 的 Position 為局部原點的世界位置。Rotation 採 GEO-D05。旋轉後的世界包圍盒依各 Component 重新求解析極值，不能以旋轉原包圍盒四角代替。DShape 的圓心、世界包圍盒中心與 Position 可能各不相同。
+
+resizeShape 比較原圖形及最終候選，拒絕變更類別、Oblong 長軸或 DShape 方向。以新尺寸減舊尺寸得到 ΔW、ΔH，Circle 使用直徑。局部 X 固定 left、center、right 分別補償 +ΔW/2、0、−ΔW/2，Y 固定 bottom、center、top 分別補償 +ΔH/2、0、−ΔH/2。兩軸可組合，預設 center。新位置為原位置加上依原旋轉轉至世界的補償向量。無實質改變時沿用原實例。Anchor 不代表固定任意幾何或其他物件的約束。
+
+DShape 兩點建構取世界中心 P1、角落 P2。令 (dx,dy)=P2−P1，任一分量為零即拒絕。寬高為 2|dx|、2|dy|。若 |dx|≥|dy|，依 dx 正負選 right 或 left，否則依 dy 正負選 top 或 bottom。初始位置 P1、旋轉 0°。未實作滑鼠或 Preview。
+
+### 技術限制與測試（非產品尺寸或容差）
+
+精確檢查沿用 TASK-007 的十進位係數預算。半尺寸、圓弧內縮、直徑、兩點位移與局部補償皆須能還原對應的原始值。若 P40 捨入、指數範圍或資源限制無法維持一致性，拋 RangeError。未授權的結構副本、非法資料型別或方向與 Anchor 型別拋 TypeError。合法方向間的禁止切換拋 RangeError。產品尺寸上下限仍 TBD。
+
+**Resize 的數值保護（SHP-D13、15、18）**。旋轉先依 GEO-D07 產生世界位移。一般角度的三角函數及乘加已受 P40 捨入，後續檢查以這個位移為基準，僅評估將它加到 Position 時額外產生的損失。
+
+- 軸向仍用 requireSum 精確驗證位置加法。一般角度直接要求精確加法會拒絕正常的 SHP-T66，例如 2 加 cos(30°) 在 P40 的末位差為 4e−40。
+- 一般角度逐軸取已旋轉的非零位移 s 與儲存後回算的增量 a = 新座標 − 原座標。以 P40 計算 r = a/s − 1。若 1 + r² 在原運算環境下已不等於 1，則相對誤差的二次項仍影響工作精度，拋 RangeError 並保留原資料。先正規化再平方，避免直接平方極大或極小的長度。此判準源自一階誤差分析，在 P40 約相當於保留一半有效位數，無法保證平移後保留位移全部 40 位。它只用於偵測嚴重消去，不定義可接受的產品幾何誤差。
+- 雙軸補償的兩項旋轉投影可能相消。例如 (1,1) 旋轉 45° 的 X 理論值為零，P40 可能殘留 1e−40。取兩個原始局部位移絕對值的較小者 m，僅當 m>0 且 |s|、|a| 都小於 m，分別加至 m 仍捨入為 m 時，視該分量在旋轉精度下無法分辨。這是數值判準，無法區分同量級的真實極小分量與相消殘值。單軸修改不適用，另一世界軸仍獨立驗證。
+- SHP-T66、79、80 回歸見 packages/geometry-core/tests/anchor.test.ts。30°、45° 以 √3、√2 等解析參考值驗證，正常小尺度逐軸絕對誤差 1e−37 僅用於測試。正式產品容差、適用尺度及累積誤差預算仍 TBD。
+
+一般角度的世界端點、定位及邊界仍有捨入誤差，不對世界輪廓要求精確封閉，也不保證向外取整。SHP-T01～80 見 packages/geometry-core/tests/shape.test.ts 與原有回歸測試。T20 用 45° 的 7/√2 及 3+1/√2，T66 用 30° 的 2−√3 與 −1 作獨立參考，固定小尺度逐軸絕對誤差門檻 1e−37 僅供測試。其餘軸向與封閉案例精確比較。
+
 ## DIM　尺寸語意
 
 **DIM-001** Dimension 須區分下列語意，無須據此逐項建立持久化欄位。
@@ -236,9 +308,9 @@ A 寬 4、範圍 [0, 4]，B 寬 3、範圍 [6, 9]。A 右至 B 左有間距 Dime
 
 - P40 適用值域、尺度跨度、除法與開根號誤差、三角函數精度、累積誤差與實際效能預算仍待驗證。
 - 各功能另訂容差數值與比較方法，並逐欄確認尚未規定的零值、負值及上下限。副值捨入為零的合法性待 Dimension 驗證規格確認。
-- Shape 重建策略、衍生量測保存與保守外擴邊界規則。
+- 跨物件重建策略、衍生量測保存與保守外擴邊界規則。
 
-- 幾何交點精度、DShape 合法性、變形與拓樸限制、Component 拓樸變更及 Dimension 引用失效處理。
+- 幾何交點精度、非標準輪廓變形與拓樸限制、Component 拓樸變更及 Dimension 引用失效處理。
 - 各類 Dimension 的文字方向、排列細節、字高、間距、公差與標記。
 - Constraint Engine 演算法、Constraint Graph 資料結構、受影響物件計數、平移和改尺寸的變更幅度量化、最終 Tie-breaker。
 - 歷史資料結構（Snapshot、Command Pattern 等僅為候選）、縮放倍率與範圍、渲染誤差及 Renderer API。
@@ -272,3 +344,7 @@ A 寬 4、範圍 [0, 4]，B 寬 3、範圍 [6, 9]。A 右至 B 左有間距 Dime
 - 0.3.0（2026-12-28）TASK-007 確認 GEO-D01～15，記錄數值限制與測試誤差。
 
 - 0.3.1（2026-12-28）TASK-007 Round 1 補充資料驗證、中點及距離比較的數值保護。
+
+- 0.4.0（2026-12-28）TASK-008 確認 SHP-D01～25，記錄局部輪廓、定位及精度限制。
+
+- 0.4.1（2026-12-28）TASK-008 Round 1 補充一般旋轉後的定位增量檢查及相消限制。

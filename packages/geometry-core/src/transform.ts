@@ -2,7 +2,7 @@ import { checkedLine, checkedArc } from './components.ts'
 import { isDecimalValue, modularSum, type DecimalValue as D } from '@cp-web/shared'
 import {
   point2D, vector2D, arcComponent, lineComponent,
-  type Point2D, type Vector2D, type LineComponent, type ArcComponent,
+  type Transform2D, type Point2D, type Vector2D, type LineComponent, type ArcComponent,
 } from '@cp-web/domain-model'
 import { normalizeAngle, sinCos, zero, quarter, half, threeQuarters, turn } from './angle.ts'
 import { addVector, subtractPoints, checkPoint, checkVector } from './coordinates.ts'
@@ -13,9 +13,9 @@ export function transform2D(position: Point2D, rotation: D) {
   return Object.freeze({ position: checkPoint(position), rotation: normalizeAngle(rotation) })
 }
 
-export type Transform2D = ReturnType<typeof transform2D>
+export type { Transform2D } from '@cp-web/domain-model'
 
-function checkedTransform({ position, rotation }: Transform2D) {
+export function checkedTransform({ position, rotation }: Transform2D) {
   if (!isDecimalValue(rotation)) throw new TypeError('Expected decimal rotation')
   if (rotation.compare(zero) < 0 || rotation.compare(turn) >= 0) throw new RangeError('Invalid rotation')
   return { position: checkPoint(position), rotation }

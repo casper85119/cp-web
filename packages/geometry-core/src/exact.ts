@@ -55,6 +55,17 @@ export function withinSquaredDistance(a: Point2D, b: Point2D, tolerance: Decimal
     ...squareDifference(a.x, b.x), ...squareDifference(a.y, b.y),
     { coefficient: -(t.coefficient ** 2n), power: 2n * t.power },
   ].filter(term => term.coefficient !== 0n)
+  return signedSum(terms) <= 0n
+}
+
+// Check the identity in the original decimal values, independently of P40 rounding.
+export function requireSum(a: DecimalValue, b: DecimalValue, result: DecimalValue) {
+  const terms = [a, b, result.negate()].map(parts).filter(term => term.coefficient !== 0n)
+  if (terms.length && signedSum(terms) !== 0n) throw new RangeError('Inexact shape dimension or displacement')
+}
+
+// Only the sign is meaningful when the exponent gap permits early termination.
+function signedSum(terms: Term[]) {
   terms.sort((x, y) => x.power === y.power ? 0 : x.power > y.power ? -1 : 1)
   let total = 0n
   let power = terms[0].power
@@ -63,11 +74,11 @@ export function withinSquaredDistance(a: Point2D, b: Point2D, tolerance: Decimal
     if (total !== 0n) {
       // Each coefficient is < 2 * 10^(2 * digitBudget). Across a larger
       // gap even all remaining terms together cannot change the sign.
-      if (gap > BigInt(2 * digitBudget + 1)) return total < 0n
+      if (gap > BigInt(2 * digitBudget + 1)) return total
       total *= 10n ** gap
     }
     total += term.coefficient
     power = term.power
   }
-  return total <= 0n
+  return total
 }

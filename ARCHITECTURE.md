@@ -1,9 +1,9 @@
 # CP Web — 系統架構設計
 
-- 版本：0.4.1（Draft，待人工審查）
+- 版本：0.5.1（Draft，待人工審查）
 - 日期：2026-12-28
-- 需求基準：[PRD.md](PRD.md) 0.5.0、[核心數值規格](NUMERICAL_SPEC.md) 0.3.1；開發規範：[AGENTS.md](AGENTS.md)
-- 現況基準：main，commit `d47cd5d8eeb3cd62eb832bf93c65a5dc64439ea1`
+- 需求基準：[PRD.md](PRD.md) 0.6.0、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
+- 現況基準：main，commit `c6228ac06cb2921d1df535c97a5697edf12147fd`
 
 PRD 定義產品需求，NUMERICAL_SPEC 定義詳細數值與幾何行為，本文界定架構與模組責任，AGENTS 規範開發流程。
 
@@ -60,9 +60,16 @@ cp-web/
 - deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。CI 與 Pages 部署各自觸發，部署不會等待 CI 通過。
 - 已實作 @cp-web/geometry-core → @cp-web/domain-model → @cp-web/shared → decimal.js。私有 workspace 以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。apps/server、NestJS、PixiJS、Three.js、Playwright 尚未導入。
 
-geometry-core 也直接引用 shared。依 GEO-D01～15，domain-model 驗證並凍結 LineComponent、ArcComponent，arcComponent 僅收標準方向角。geometry-core 的 createArc 接受未正規化方向，提供點、向量、角度、量測、BoundingBox2D 和 Transform2D。世界包圍盒先轉換實際幾何再求極值，不能用局部包圍盒四角代替，也不調整 Position。GEO-004 重建流程仍待 Shape 與 Application Core 實作。
+geometry-core 也直接引用 shared。依 GEO-D01～15，domain-model 驗證並凍結 LineComponent、ArcComponent，arcComponent 僅收標準方向角。geometry-core 的 createArc 接受未正規化方向，提供點、向量、角度、量測、BoundingBox2D 和 Transform2D。世界包圍盒先轉換實際幾何再求極值，不能用局部包圍盒四角代替，也不調整 Position。GEO-004 的標準圖形重建與位置補償已實作，跨物件交易仍待 Application Core 實作。
 
 核心公開入口接受結構型別。geometry-core 在執行時檢查種類並重用 domain-model 的建構函式取得不可變座標及 Component 快照。包圍盒與已儲存的 Transform 由幾何層檢查完整欄位。只有內部函式能假設收到已驗證資料。內部 exact.ts 集中中點和距離比較所需的有限十進位係數處理，正式值建構與 P40 捨入仍由 shared 負責。詳見 NUMERICAL_SPEC 的審查修正說明。
+
+### 標準 Shape 與定位（TASK-008 已實作）
+
+- domain-model 定義 Shape 聯合型別、各類 Parameters、DShapeDirection、ShapeComponentKey、ShapeComponent、Transform2D 和 PlacedShape，驗證參數欄位與正值。geometry-core 繼續從原入口匯出 Transform2D 型別並負責轉換運算。套件依賴方向不變。
+- geometry-core 依 SHP-D01～25 生成固定局部輪廓，經正式 Line、Arc 建構與端點、鍵、順序、類型及範圍檢查後才回傳。Parameters 是重建來源。凍結的 Components 不可獨立編輯。內部 WeakMap 依 Shape 實例保存已驗證的衍生包圍盒，WeakSet 辨識已建立的 PlacedShape。兩者均留在模組內。複製或反序列化的物件須從參數及 Transform 重新建構。
+- placeShape 組合局部 Shape 與定位快照。withPosition、withRotation 沿用原 Shape。worldComponents 依鍵轉換每條線與弧，shapeWorldBounds 對實際幾何求聯集。resizeShape 接受完整候選參數與可選局部 Anchor，驗證最終方向與尺寸後重建，補償位置，保持旋轉。dShapeFromPoints 以世界中心、角落推導參數，再使用相同的 DShape 工廠。
+- 純函式僅傳回不可變候選資料。Object ID、跨物件引用、Dimension、Constraint、集中式提交、Undo / Redo、Preview 與 Renderer 尚未實作。
 
 ## 3. 預計 Monorepo 結構
 
@@ -250,3 +257,7 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 - 0.4.0（2026-12-28）TASK-007 新增 geometry-core 與正式幾何資料邊界。
 
 - 0.4.1（2026-12-28）TASK-007 Round 1 明確定義公開幾何運算的執行期驗證邊界。
+
+- 0.5.0（2026-12-28）TASK-008 納入標準 Shape 資料所有權、驗證與定位流程。
+
+- 0.5.1（2026-12-28）同步 TASK-008 Round 1 數值規格引用，套件邊界不變。
