@@ -9,13 +9,31 @@ export function boundingBox(minX: D, minY: D, maxX: D, maxY: D) {
 }
 
 export type BoundingBox2D = ReturnType<typeof boundingBox>
-export const width = (b: BoundingBox2D) => b.maxX.subtract(b.minX)
-export const height = (b: BoundingBox2D) => b.maxY.subtract(b.minY)
-export const boundsCenter = (b: BoundingBox2D) => midpoint(point2D(b.minX, b.minY), point2D(b.maxX, b.maxY))
+function checkedBox({ minX, minY, maxX, maxY }: BoundingBox2D) {
+  return boundingBox(minX, minY, maxX, maxY)
+}
+
+export function width(input: BoundingBox2D) {
+  const b = checkedBox(input)
+  return b.maxX.subtract(b.minX)
+}
+
+export function height(input: BoundingBox2D) {
+  const b = checkedBox(input)
+  return b.maxY.subtract(b.minY)
+}
+
+export function boundsCenter(input: BoundingBox2D) {
+  const b = checkedBox(input)
+  return midpoint(point2D(b.minX, b.minY), point2D(b.maxX, b.maxY))
+}
+
 const min = (a: D, b: D) => a.compare(b) < 0 ? a : b
 const max = (a: D, b: D) => a.compare(b) > 0 ? a : b
 
 export function union(a: BoundingBox2D, b: BoundingBox2D) {
+  a = checkedBox(a)
+  b = checkedBox(b)
   return boundingBox(min(a.minX, b.minX), min(a.minY, b.minY), max(a.maxX, b.maxX), max(a.maxY, b.maxY))
 }
 
