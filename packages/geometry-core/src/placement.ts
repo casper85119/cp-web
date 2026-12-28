@@ -77,6 +77,28 @@ function offset(previous: D, next: D, anchor: string) {
   return anchor === 'left' || anchor === 'bottom' ? delta : delta.negate()
 }
 
+const one = decimal('1')
+
+// Compare the recovered translation with the already rotated P40 component.
+// A first-order rounding model is insufficient if the relative error squared
+// still changes unity at working precision. Normalize before squaring so the
+// check is independent of length units and the exponent of the displacement.
+function checkTranslation(position: D, shift: D, moved: D, axial: boolean, rotationScale: D) {
+  if (shift.equals(zero)) return
+  if (axial) return requireSum(position, shift, moved)
+  const actual = moved.subtract(position)
+  // Two rotated terms can cancel (e.g. a diagonal at 45 degrees). Only
+  // disregard a residual if both the intended and recovered components
+  // are invisible at the input vector's working precision.
+  if (shift.abs().compare(rotationScale) < 0 && actual.abs().compare(rotationScale) < 0 &&
+      rotationScale.add(shift.abs()).equals(rotationScale) &&
+      rotationScale.add(actual.abs()).equals(rotationScale)) return
+  const relativeError = actual.divide(shift).subtract(one)
+  if (!one.add(relativeError.multiply(relativeError)).equals(one)) {
+    throw new RangeError('Lost anchor displacement precision')
+  }
+}
+
 export function resizeShape(input: PlacedShape, parameters: Shape['parameters'], anchor: ResizeAnchor = {}) {
   const { shape, transform } = checked(input)
   if (!anchor || typeof anchor !== 'object' || Array.isArray(anchor) ||
@@ -95,13 +117,12 @@ export function resizeShape(input: PlacedShape, parameters: Shape['parameters'],
   if (local.x.equals(zero) && local.y.equals(zero)) return placeShape(next, transform)
   const shift = vectorToWorld(local, transform)
   const moved = addVector(position, shift)
-  if ([zero, quarter, half, threeQuarters].some(axis => rotation.equals(axis))) {
-    if (!shift.x.equals(zero)) requireSum(position.x, shift.x, moved.x)
-    if (!shift.y.equals(zero)) requireSum(position.y, shift.y, moved.y)
-  } else if ((!shift.x.equals(zero) && moved.x.equals(position.x)) ||
-             (!shift.y.equals(zero) && moved.y.equals(position.y))) {
-    throw new RangeError('Lost anchor displacement')
-  }
+  const axial = [zero, quarter, half, threeQuarters].some(axis => rotation.equals(axis))
+  // Cancellation requires two nonzero contributions and cannot exceed
+  // the scale of the smaller input. Single-axis moves get no exemption.
+  const rotationScale = local.x.abs().compare(local.y.abs()) < 0 ? local.x.abs() : local.y.abs()
+  checkTranslation(position.x, shift.x, moved.x, axial, rotationScale)
+  checkTranslation(position.y, shift.y, moved.y, axial, rotationScale)
   return placeShape(next, transform2D(moved, rotation))
 }
 

@@ -1,8 +1,8 @@
 # CP Web — 系統架構設計
 
-- 版本：0.5.0（Draft，待人工審查）
+- 版本：0.5.1（Draft，待人工審查）
 - 日期：2026-12-28
-- 需求基準：[PRD.md](PRD.md) 0.6.0、[核心數值規格](NUMERICAL_SPEC.md) 0.4.0；開發規範：[AGENTS.md](AGENTS.md)
+- 需求基準：[PRD.md](PRD.md) 0.6.0、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
 - 現況基準：main，commit `c6228ac06cb2921d1df535c97a5697edf12147fd`
 
 PRD 定義產品需求，NUMERICAL_SPEC 定義詳細數值與幾何行為，本文界定架構與模組責任，AGENTS 規範開發流程。
@@ -259,3 +259,5 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 - 0.4.1（2026-12-28）TASK-007 Round 1 明確定義公開幾何運算的執行期驗證邊界。
 
 - 0.5.0（2026-12-28）TASK-008 納入標準 Shape 資料所有權、驗證與定位流程。
+
+- 0.5.1（2026-12-28）同步 TASK-008 Round 1 數值規格引用，套件邊界不變。
