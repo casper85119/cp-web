@@ -11,6 +11,7 @@ export type { register } from '@cp-web/application-core'
 
 test('AC01,21,34–36 public surface and kind mapping', () => {
   expect(Object.keys(a).sort()).toEqual(['assertStandardObject', 'createBoard', 'createLead', 'createOutline',
+    'resolveLocalComponent', 'resolveWorldComponent',
     'renameObject', 'resizeObject', 'setLeadPinNumber', 'setObjectLocked', 'setObjectPosition',
     'setObjectRotation', 'setObjectVisible',
     'createLand', 'createPadstackLayer', 'assertLand', 'assertFootprintObject', 'assertPadstackLayer',

@@ -1,8 +1,8 @@
-import { setLandPosition, getLandWorldBounds, createLand, createPadstackLayer, assertLand, setLandPinNumber, createLead, setLeadPinNumber, setObjectRotation, assertStandardObject } from '@cp-web/application-core'
+import { resolveLocalComponent, resolveWorldComponent, setLandPosition, getLandWorldBounds, createLand, createPadstackLayer, assertLand, setLandPinNumber, createLead, setLeadPinNumber, setObjectRotation, assertStandardObject } from '@cp-web/application-core'
 import { composeTransforms, placeShape, transform2D, assertPlacedShape, normalizeAngle, createRectangle, localBounds, width } from '@cp-web/geometry-core'
 import { decimal } from '@cp-web/shared'
 import {
-  point2D, createPadstackLayerId, type Land, type Lead, convertLength, createObjectCommonFields, createObjectId, generateDefaultObjectName,
+  createComponentReference, equalComponentReferences, point2D, createPadstackLayerId, type Land, type Lead, convertLength, createObjectCommonFields, createObjectId, generateDefaultObjectName,
 } from '@cp-web/domain-model'
 
 const rectangle = createRectangle({ width: normalizeAngle(decimal('361')), height: decimal('2') })
@@ -32,3 +32,10 @@ const world = composeTransforms(moved.transform, primary.placedShape.transform)
 if (!world.position.x.equals(decimal('2')) || !getLandWorldBounds(moved).minX.equals(decimal('1.5'))) {
   throw new Error('Unexpected world geometry')
 }
+
+const reference = createComponentReference({
+  kind: 'land', objectId: land.common.id, layerId: primary.id, componentKey: 'right',
+})
+if (!equalComponentReferences(reference, createComponentReference(reference)) ||
+    resolveLocalComponent(land, reference).status !== 'resolved' ||
+    resolveWorldComponent(moved, reference).status !== 'resolved') throw new Error('Unexpected reference result')

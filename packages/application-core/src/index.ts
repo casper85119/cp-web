@@ -15,3 +15,7 @@ export {
   getLandWorldBounds, setLandPosition, setLandRotation, setPadstackLayerLocalPosition,
   setPadstackLayerLocalRotation, resizePadstackLayer,
 } from './land-geometry.ts'
+export {
+  type ComponentReferenceFailureReason, type ComponentReferenceResolution,
+  resolveLocalComponent, resolveWorldComponent,
+} from './component-reference.ts'
