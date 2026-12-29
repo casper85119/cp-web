@@ -9,6 +9,16 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 - 根目錄使用 npm Workspaces，涵蓋 `apps/*` 與 `packages/*`。前端為 `apps/web`，採用 TypeScript、React、Vite 與 ESLint，仍為範例介面。
 - 根目錄已導入 Vitest。NestJS、PixiJS、Three.js 與 Playwright 尚在規劃中。開發前請核對根目錄及相關工作區的 `package.json`。
 
+## Development Workflow V3
+
+每次完整閱讀本檔共通規範。依任務指定的 Required Reading 查閱相依章節、設定、原始碼及測試。數值任務仍須完整閱讀 NUMERICAL_SPEC.md。依人工核准的風險分級執行，保留下列 Git、驗證及授權規則。
+
+- L1 輕量。確認變更範圍，記錄相關檢查結果。
+- L2 標準。核對受影響契約，將驗收條件對應至測試與文件。
+- L3 完整。開發前核對 main、Implementation Baseline、Frozen Spec 版本與指定雜湊、人工授權及環境。規格缺失、基準或雜湊不符、環境驗證失敗或重大契約衝突時停止相關開發並回報。保留基準覆蓋，完成整合回歸、文件同步及完整驗證。
+
+產品決策由人工裁決，一般技術決策可委託 ChatGPT，Codex 依核准規格實作。PR 精簡列出 Baseline / Head、變更摘要、決策與驗收對應測試位置、本機及 CI 證據、偏差、限制與未完成項目。不重貼規格。開發完成後交由 ChatGPT 獨立審查，再由人工合併。
+
 ## 核心規格
 
 涉及數值、單位、座標、幾何、Dimension、Constraint、Interaction 或序列化的任務，必須先閱讀 [NUMERICAL_SPEC.md](NUMERICAL_SPEC.md)，不得違反已確認規格或自行定案 TBD。相關規格變更須經人工確認，並同步更新受影響的產品需求、架構、詳細規格及開發規範。
@@ -88,17 +98,22 @@ P40 適用值域、各類容差、其餘 Undo / Redo 範圍與歷史管理、匯
 - 只在新建時由第一層確立 primaryLayerId。之後按正規化 ID 辨識，不得依排序重推、改派或移除主層。
 - Layer 修改只能經 Land 與 Layer ID。有效 Visible 取父子 AND，Locked 取 OR，不回寫子旗標。子 Visible 可切換，父鎖禁止改子 Locked 或排序（含同值），子鎖禁止移除或改類型，父未鎖時子鎖不阻止排序。
 - Transform、Point 逐層取描述符快照。Layer 與排序陣列只接受密集可列舉自有資料索引及原生 length，不透過外部方法或迭代器讀值。
-- Object 共用私有來源登記且區分類別，Layer 獨立登記。候選資格不代表交易授權。依 OBJECT_MODEL_SPEC §16～18，未授權不得提前實作 009F、UI 預填、歷史或交易功能。
+- Object 共用私有來源登記且區分類別，Layer 獨立登記。候選資格不代表交易授權。依 OBJECT_MODEL_SPEC §16～18，未授權不得提前實作 UI 預填、歷史或交易功能。
 
 ## TASK-009D Land Geometry / Transform
 
 - Land 使用世界座標，各層使用局部座標。主層依 primaryLayerId 識別，局部位置恆零且不可設定。衍生世界資料不得寫回。只做逐層 Resize。
 - 依 §17 先驗來源、輸入與幾何候選，再驗父及目標鎖，精確 No-op 後保護其他鎖定層。父定位是否改變取決於正式值，不得使用外觀、投影或容差。
 - 共用 geometry-core 的合成、Resize 計畫與位移檢查。主層以合成角度一次補償，次層驗局部及世界位移。不得放寬 P40、精確加法、相對誤差及雙軸相消防護。
-- 禁止提前實作 TASK-009F。遇重大產品或架構衝突、須放寬數值契約時停止相關修改並回報。
+- 遇重大產品或架構衝突、須放寬數值契約時停止相關修改並回報。
 
 ## TASK-009E Component Reference
 
-- 本次授權依 OBJECT_MODEL_SPEC §18 執行。遵守人工確認的 OBJ-D08-E1～E3 與委託技術決策 TD-E01～08，交付獨立 PR，待獨立審查及人工合併。不得提前實作 009F、跨物件查找、複製映射或交易。
+- 本次授權依 OBJECT_MODEL_SPEC §18 執行。遵守人工確認的 OBJ-D08-E1～E3 與委託技術決策 TD-E01～08，交付獨立 PR，待獨立審查及人工合併。集合查找依 §19。不得提前實作複製映射或交易。
 - domain-model 以嚴格自有可列舉資料描述符建立引用快照，重用 UUID 驗證，禁止存取器、額外鍵與繼承正式欄位。比較兩方均須驗證。
 - application-core 先驗正式 Entity 來源，再驗引用。僅依指定快照的 ID 與局部 Key 解析，不自動重連。局部身分成功後才投影世界輪廓。原始數值錯誤須傳出，不得轉成引用失效或放寬防護。保留 NRV-009D-01。
+
+## TASK-009F Integration / Regression
+
+- 依 OBJECT_MODEL_SPEC §19 與 [Frozen Spec](docs/tasks/TASK-009F.md) 維護集合候選。先驗來源，從集合依 ID 取目標，委派既有專用操作後驗完整集合。禁止外部替換或繞過鎖定。
+- 集合來源不授予正式提交權。交易、歷史 ID 防護、批次修改與自動重連均不在授權內。保留 NRV-009D-01。
