@@ -1,3 +1,5 @@
+import type { Shape } from './shape.ts'
+import { nextName } from './object/names.ts'
 import { decimal, isDecimalValue, validateDecimalPlaces, type DecimalValue } from '@cp-web/shared'
 
 // Exact counts of 0.0001 mm per unit.
@@ -121,3 +123,17 @@ export type LineComponent = ReturnType<typeof lineComponent>
 export type ArcComponent = ReturnType<typeof arcComponent>
 
 export * from './shape.ts'
+export * from './object/object-id.ts'
+export { validateObjectName, validatePinNumber } from './object/names.ts'
+export * from './object/common-fields.ts'
+export * from './object/collection-validation.ts'
+
+const prefixes = {
+  rectangle: 'Rectangle', circle: 'Circle', oblong: 'Oblong', dShape: 'DShape',
+} satisfies Record<Shape['kind'], string>
+
+/** The caller supplies all names for one object kind, including duplicates. */
+export function generateDefaultObjectName(shapeType: Shape['kind'], existingNames: readonly string[]): string {
+  if (typeof shapeType !== 'string' || !Object.hasOwn(prefixes, shapeType)) throw new TypeError('Invalid shape kind')
+  return nextName(prefixes[shapeType] + '_', existingNames)
+}

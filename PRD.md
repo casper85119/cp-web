@@ -1,12 +1,12 @@
 # CP Web — Product Requirements Document (PRD)
 
-- 文件版本：0.6.0
-- 更新日期：2026-12-28
-- 狀態：Draft / 初步需求輪廓（已納入 Demo_1 介面參考）
+- 文件版本：0.7.0
+- 更新日期：2026-12-29
+- 狀態：Draft / 初步需求輪廓（已納入 Demo_1 介面參考與 Object Model 確認規格）
 - 建立日期：2026-12-24
 - 產品定位：雲端版 EDA Footprint 繪製、檢查與規格解析工具（專案代稱：CP Web）
 - 專案資料夾／Repository 名稱：`cp-web`
-- 參考資料：`Demo_1.webp`（FPK Component Printer 介面截圖）
+- 參考資料：`Demo_1.webp`（FPK Component Printer 介面截圖）、[Object Model 規格](OBJECT_MODEL_SPEC.md)
 - 備註：本文件整理目前已知需求及 Demo_1 可直接觀察到的介面資訊。無法由單張截圖確定的行為以 TBD 標記，不視為已確認規格。
 
 ---
@@ -61,7 +61,9 @@
 
 #### 3.1.1 概述
 
-系統需提供不同類型的 Object。每個 Object 均可選擇基本圖形形狀，並由 Line／Arc Component 組成。
+每個 Object 代表一個業務實體。Outline、Lead、Board 各持有一個 PlacedShape，Land 則由 1～8 個 Padstack Layer 組成。四種 Object 都支援 Rectangle、Circle、Oblong、DShape，Land 以圖層為單位。建立後不得變更 Object Type、Shape Type、Oblong 長軸或 DShape 局部方向。
+
+以下業務規格已確認。TASK-009A 分支只實作識別、字串規則、共同欄位及基礎集合驗證，正式 Entity 與整合功能待後續子任務。
 
 #### 3.1.2 Object 類型
 
@@ -72,7 +74,7 @@
 | Land | 焊盤；通常包含多層圖形，例如 Top、Bottom、Soldermask 等 |
 | Board | 版邊 |
 
-Land 的圖層種類、圖層屬性、繪製規則及各層之間的關係尚待補充。
+Padstack 類型為 Top、Bottom、Soldermask_Top、Soldermask_Bottom、Pastemask_Top、Pastemask_Bottom、Internal、Drill，每種最多一層，任一類型可單獨存在。第一層是永久主層，以 primaryLayerId 識別，不可移除或重新指定。Layer Type 即顯示名稱，可修改且保留 ID、幾何與引用。Land 世界定位與各層局部定位分離，主層局部位置固定為零，局部旋轉可改。固定側邊改尺寸時的位置補償及鎖定規則見 [Object Model §6～7](OBJECT_MODEL_SPEC.md)。
 
 #### 3.1.3 基本圖形
 
@@ -85,12 +87,14 @@ Land 的圖層種類、圖層屬性、繪製規則及各層之間的關係尚待
 
 #### 3.1.4 初步需求
 
-- 每個 Object 可選擇支援的 Shape。
+- Object ID 與 Layer ID 均為 UUID v4，正式值採小寫，在同一 Footprint 內分別唯一。Component Reference 以 Object ID、必要時的 Layer ID 及 Component Key 定位，不能依名稱、類型或索引識別。
+- Object Name 只供顯示，允許重名。預設以 Shape Type 加底線和同 Object Type 內最小可用正整數命名，Land 取主層 Shape Type。
+- Lead 與 Land 的 Pin Number 預設空字串，可修改，同類非空值唯一，跨類可相同。沒有 Pin Name，Pin Number 與 Object Name 各自獨立。字串驗證見 [Object Model §4～5](OBJECT_MODEL_SPEC.md)。
 - Shape 由 Line／Arc 等基本幾何元素構成。四種基本圖形的 Position 均採局部包圍盒中心，改尺寸須同步維持參數、幾何與定位一致（GEO-002～004）。
 - Object 必須具備可識別的類型及名稱。
 - Object 的幾何資料應與畫布 Renderer 分離。
 - Object 應可被 Object List 管理。
-- Object 應支援顯示狀態及鎖定狀態。
+- Object 與 Layer 持久化 Visible、Locked，預設為 true、false。父隱藏遮蔽子層，父鎖定限制子層，均保留子層原值。隱藏不排除正式資料、約束或匯出。鎖定時禁止修改正式資料，允許檢視、切換顯示與解鎖。整體 Land 操作若改變鎖定圖層的世界幾何，必須完整拒絕。
 - Object 的移動、複製、反編輯等進階操作列為後續擴充。
 
 依 [GEO-D01～15](NUMERICAL_SPEC.md)，已實作非零長度的起終點 Line、以圓心與正半徑及起始角、有向掃掠角定義的 Arc、點與向量運算、解析包圍盒及剛體轉換。方向角採 [0°,360°)，完整圓保留 ±360°。
@@ -101,10 +105,7 @@ PlacedShape 另存位置與旋轉。改尺寸預設固定中心，也可分別�
 
 #### 3.1.5 待確認
 
-- 各 Object 類型允許使用哪些 Shape。
 - Object 是否允許包含多個封閉或非封閉輪廓。
-- Land 多層圖形的資料結構及圖層規則。
-- Object 命名規則、唯一性及預設名稱。
 - Object 間是否允許父子階層及群組。
 
 ### 3.2 Dimension
@@ -238,16 +239,17 @@ Object List 對應 Demo_1 右側列表，以樹狀結構顯示畫布中的 Objec
 - Object List 的選取、展開、顯示及鎖定操作需與 2D Canvas 同步。
 - 清單需支援垂直捲動；窄視窗或長名稱的呈現方式待確認。
 
-#### 3.5.4 待確認
+#### 3.5.4 已確認邊界及待確認事項
+
+Object 與 Layer 的有效顯示和鎖定規則依 [Object Model §6](OBJECT_MODEL_SPEC.md)。下列整合與介面細節待確認。
 
 - 樹狀結構的分層規則。
 - 是否顯示 Component、Land 圖層及 Dimension。
 - 群組、陣列與其子項目的資料模型及批次操作規則。
 - 清單項目摘要資訊的欄位及格式。
-- 顯示／隱藏、鎖定圖示的確切語意，以及父節點狀態是否向子節點繼承。
-- 是否支援重新命名、排序、群組及拖曳。
-- 隱藏及鎖定狀態是否繼承至子項目。
-- 鎖定狀態對選取、Dimension 修改及其他操作的影響。
+- 圖示與點擊方式、群組和陣列的狀態繼承。
+- 重新命名、排序、群組及拖曳的 UI 操作方式。
+- Dimension 標註可見性及鎖定對尺寸交易的影響。
 
 ### 3.6 工作區版面、文件分頁與功能選單
 
@@ -628,9 +630,9 @@ cp-web/
 已確認項目以勾選標示，其餘細節待補。
 
 - [x] 標準圖形參數、局部輪廓、方向鎖定與尺寸修改定位（SHP-D01～25）。
-- [ ] Object 各類型允許的 Shape。
+- [x] Object 支援的 Shape、識別、名稱、Pin Number、Visible / Locked 和 Component Reference 基本規則。
 - [x] Line／Arc 參數表示與角度正規化細節。
-- [ ] Land 多層圖形及圖層規則。
+- [x] Land / Padstack 類型、主層、定位與鎖定規則。
 - [ ] Dimension 各種尺寸類型及顯示規則。
 - [ ] Dimension 引用失效、拓樸變更與求解演算法。
 - [x] 世界座標、零件單位、輸入精度及副值換算捨入規格。
@@ -669,3 +671,4 @@ cp-web/
 | 0.4.0 | 2026-12-28 | TASK-006 同步正式數值策略確認狀態。 |
 | 0.5.0 | 2026-12-28 | TASK-007 確認基礎幾何與正式 Component 表示。 |
 | 0.6.0 | 2026-12-28 | TASK-008 確認標準 Shape、定位、方向及尺寸修改。 |
+| 0.7.0 | 2026-12-29 | 同步 TASK-009 已確認 Object Model 規格及 009A 分支範圍。完整 Entity 待後續實作。 |
