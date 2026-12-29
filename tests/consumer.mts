@@ -1,8 +1,8 @@
-import { createLead, setLeadPinNumber, setObjectRotation, assertStandardObject } from '@cp-web/application-core'
+import { createLand, createPadstackLayer, assertLand, setLandPinNumber, createLead, setLeadPinNumber, setObjectRotation, assertStandardObject } from '@cp-web/application-core'
 import { placeShape, transform2D, assertPlacedShape, normalizeAngle, createRectangle, localBounds, width } from '@cp-web/geometry-core'
 import { decimal } from '@cp-web/shared'
 import {
-  point2D, type Lead, convertLength, createObjectCommonFields, createObjectId, generateDefaultObjectName,
+  point2D, createPadstackLayerId, type Land, type Lead, convertLength, createObjectCommonFields, createObjectId, generateDefaultObjectName,
 } from '@cp-web/domain-model'
 
 const rectangle = createRectangle({ width: normalizeAngle(decimal('361')), height: decimal('2') })
@@ -22,3 +22,8 @@ assertStandardObject(rotated)
 if (rotated.pinNumber !== '01' || !rotated.placedShape.transform.rotation.equals(decimal('270'))) {
   throw new Error('Unexpected lead update')
 }
+
+const primary = createPadstackLayer({ id: createPadstackLayerId(fields.id), type: 'Drill', shape: rectangle })
+const land: Land = setLandPinNumber(createLand({ ...fields, layers: [primary] }), '01')
+assertLand(land)
+if (land.primaryLayerId !== primary.id || land.pinNumber !== '01') throw new Error('Unexpected land')

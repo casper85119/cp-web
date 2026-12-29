@@ -69,10 +69,23 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 
 ## 待確認事項
 
-P40 適用值域、各類容差、其餘 Undo / Redo 範圍與歷史管理、匯入匯出格式及 SPEC 解析規則等，見 `PRD.md` 第 10 節。遇到未定需求或架構決策，應列出問題並請人工確認，不得自行定案。
+P40 適用值域、各類容差、其餘 Undo / Redo 範圍與歷史管理、匯入匯出格式及 SPEC 解析規則等，見 `PRD.md` 第 10 節。產品 TBD 與重大架構取捨須列出問題，按下列權責交由人工確認。
 
 ## TASK-009B Standard Object
 
 - 正式 Entity 型別歸 domain-model。application-core 只可透過公開入口使用 shared、domain-model、geometry-core，負責扁平 Factory Input、Factory 與專用更新。新增 Workspace 同步 manifest、lockfile、typecheck:test、ESLint、架構測試與 Node/Vite consumer。
 - geometry-core 私有登記 PlacedShape，application-core 私有登記 Entity。僅用公開 assertion 驗來源，禁止複製、斷言偽造、任意 Patch 或替換 PlacedShape。
 - 結構輸入只從可列舉自有資料描述符取快照，不重讀原值。拒絕繼承正式欄位（含可選欄位）、存取器與額外鍵。先驗來源與輸入，幾何候選先於 Locked，Locked 先於精確 No-op。候選合法不授予集合替換或交易權限。詳見 OBJECT_MODEL_SPEC.md §15。
+
+## 決策與審查分工
+
+- 使用者裁決產品預期行為、操作限制與業務規則。重大、不可逆或可能導致大量重構的架構選擇，須先評估並取得人工確認。
+- ChatGPT 可受委託決定一般型別、API、內部模組拆分、Validator、Helper 與測試設計，並記錄理由。正式規格文件仍須人工審查。
+- Codex 依審查通過的正式規格與任務授權實作，不能將上述委託解讀為可自行定案產品 TBD 或變更核心契約。維持獨立 PR 審查與人工 Merge。
+
+## TASK-009C Land / Padstack
+
+- 只在新建時由第一層確立 primaryLayerId。之後按正規化 ID 辨識，不得依排序重推、改派或移除主層。
+- Layer 修改只能經 Land 與 Layer ID。有效 Visible 取父子 AND，Locked 取 OR，不回寫子旗標。子 Visible 可切換，父鎖禁止改子 Locked 或排序（含同值），子鎖禁止移除或改類型，父未鎖時子鎖不阻止排序。
+- Transform、Point 逐層取描述符快照。Layer 與排序陣列只接受密集可列舉自有資料索引及原生 length，不透過外部方法或迭代器讀值。
+- Object 共用私有來源登記且區分類別，Layer 獨立登記。候選資格不代表交易授權。依 OBJECT_MODEL_SPEC §16，未授權不得提前實作 009D～F、UI 預填、歷史或交易功能。

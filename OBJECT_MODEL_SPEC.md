@@ -1,18 +1,19 @@
 # CP Web — Object Model Specification
 
-- 版本：0.2.0
+- 版本：0.3.0
 - 日期：2026-12-29
-- 狀態：業務決策已確認。TASK-009A 已獨立審查並人工合併（PR #12）。TASK-009B 分支已實作並通過本機 verify，PR CI 以該提交 Checks 為準，待獨立審查與人工合併。
+- 狀態：業務決策已確認。TASK-009A 已獨立審查並人工合併（PR #12）。TASK-009B 已審查並合併（PR #13）。TASK-009C 分支已實作並通過本機 verify，PR CI 以該提交 Checks 為準，待獨立審查與人工合併。
+- TASK-009C Implementation Baseline：main `a6b42c668599ee663b2de074b9123303d64e49d2`（PR #13），13 檔 214 項通過。
 - TASK-009B Implementation Baseline：main `444e0df0dff4edf77e9c14700c938789922eb63d`，CI 52445293343、Deploy 52445293351 成功，11 檔 193 項。
 - TASK-009A Implementation Baseline：`7ba353c28bb5954deed34e5c84f6fbb613d5bce4`（PR #11）。
 - 009A 基準 CI：52256256000；Deploy：52256256051，前次核實均成功。這是基準紀錄，本次 PR 驗證另列。
-- 本次涵蓋 §15 Standard Object。009C～F 後續規劃尚未實作。
+- 本次涵蓋 §16 Land / Padstack。009D～F 後續規劃尚未實作。
 
 ## 1. 原則與流程
 
 Domain Model 為正式業務資料唯一來源。domain-model 僅依賴 shared；geometry-core 可依賴兩者；跨套件只走公開入口。禁止反向依賴、循環依賴、DOM、Renderer 及 UI 依賴。沿用 NUMERICAL_SPEC.md；不變更 Decimal P40、ROUND_HALF_EVEN、局部輪廓及暫時數值防護。正式值以十進位字串建立，Renderer Number 不得回寫。
 
-FLOW-009 A：逐子任務凍結規格、開發、獨立 PR、獨立審查、人工 Merge；後續以合併後 main 為基準。每次追蹤決策、驗收、測試位置及 PR 結果。Confirmed/Pending 表示已確認未實作；Implemented 須有程式與驗證證據；TBD 尚未決；Deferred 明確延後。除 §12、§15 標明的 009A、009B 實作外，其餘新增規格為 Confirmed/Pending，除非明列 TBD 或 Deferred；TASK-008 既有 Shape 能力不因此變更。
+FLOW-009 A：逐子任務凍結規格、開發、獨立 PR、獨立審查、人工 Merge；後續以合併後 main 為基準。每次追蹤決策、驗收、測試位置及 PR 結果。Confirmed/Pending 表示已確認未實作；Implemented 須有程式與驗證證據；TBD 尚未決；Deferred 明確延後。除 §12、§15、§16 標明的 009A～C 實作外，其餘新增規格為 Confirmed/Pending，除非明列 TBD 或 Deferred；TASK-008 既有 Shape 能力不因此變更。
 
 ## 2. Object 與 Shape（OBJ-D01～04、D09-6）
 
@@ -36,17 +37,19 @@ D09-4 舊 Object Type 前綴已被取代；D09-5、13、15 的獨立 Layer Name 
 
 ## 6. Visible / Locked（OBJ-D10-1～5、D11-1～3）
 
-Object 與每個 Land Layer 均持有布林 visible、locked，預設 true、false，皆為持久化正式屬性。Land 有效子層可見性 = land.visible && layer.visible；有效鎖定 = land.locked || layer.locked。父狀態不覆寫子層原值。隱藏只影響呈現與畫布 Hit Test/框選，仍可從 Object List 選取並在未鎖定時編輯；正式幾何、約束、引用、唯一性及正式匯出不排除。3D 具體投影與 Dimension 標註可見性 TBD。ENV-004 仍包含隱藏與鎖定的正式尺寸。
+Object 與每個 Land Layer 均持有布林 visible、locked，預設 true、false，皆為持久化正式屬性。Land 有效子層可見性 = land.common.visible && layer.visible；有效鎖定 = land.common.locked || layer.locked。父狀態不覆寫子層原值。隱藏只影響呈現與畫布 Hit Test/框選，仍可從 Object List 選取並在未鎖定時編輯；正式幾何、約束、引用、唯一性及正式匯出不排除。3D 具體投影與 Dimension 標註可見性 TBD。ENV-004 仍包含隱藏與鎖定的正式尺寸。
 
-Locked 保護正式資料（名稱、Pin Number、幾何、結構、刪除等）；允許選取、檢視、Visible 切換、解除自身鎖定、建立引用及正式計算。父鎖定不可由子層解鎖繞過。D11-3 A：若整體 Land 操作會改變任何有效鎖定 Layer 的世界幾何，拒絕整個操作；不得僅移動未鎖定層。主層固定側邊 Resize 的補償亦須檢查其他鎖定層。刪除含鎖定子層的父物件、Undo/Redo、匯入與 Constraint 交易細節留待後續確認；不得以候選 API 繞過鎖定。
+Locked 保護正式資料（名稱、Pin Number、幾何、結構、刪除等）；允許選取、檢視、Visible 切換、解除自身鎖定、建立引用及正式計算。父鎖定禁止變更子層 Locked，仍允許切換子層 Visible。已鎖子層不得移除或改類型，父未鎖時可排序已鎖子層。D11-3 A：若整體 Land 操作會改變任何有效鎖定 Layer 的世界幾何，拒絕整個操作；不得僅移動未鎖定層。主層固定側邊 Resize 的補償亦須檢查其他鎖定層。刪除含鎖定子層的父物件、Undo/Redo、匯入與 Constraint 交易細節留待後續確認；不得以候選 API 繞過鎖定。
 
 ## 7. Land / Padstack（OBJ-D05-1～7、D06～D06-7）
 
 不可變 Layer 陣列 1～8 層，類型精確為 Top、Bottom、Soldermask_Top、Soldermask_Bottom、Pastemask_Top、Pastemask_Bottom、Internal、Drill；各類型最多一層，任一類可單獨存在，每層一個標準 Shape，32 種組合皆合法。無獨立 Layer Name；無 Linked/Expansion；矩陣鋼網開口用獨立物件。
 
-第一層永久主層，保存 primaryLayerId，不可移除或重新指定。Land 保存世界 Transform2D，Layer 保存局部 Transform2D，預設零位移及零旋轉；主層局部位置固定 (0,0)，局部旋轉可改。Land Position 為主層中心。子層世界中心 = 父位置 + 依父旋轉轉換的局部偏移；世界角度為父子角度和正規化至 [0,360)。不保存重複世界衍生資料。
+建立時第一層為永久主層，自由排序後身分不變，保存 primaryLayerId，不可移除或重新指定。Land 保存世界 Transform2D，Layer 保存局部 Transform2D，預設零位移及零旋轉；主層局部位置固定 (0,0)，局部旋轉可改。Land Position 為主層中心。子層世界中心 = 父位置 + 依父旋轉轉換的局部偏移；世界角度為父子角度和正規化至 [0,360)。不保存重複世界衍生資料。
 
-整體移動旋轉不改局部定位；固定中心 Resize 不補償；固定側邊 Resize 主層由 Land Position 吸收補償，其他層局部值不變；非主層補償自身局部位置。所有操作受 §6 鎖定政策約束。所有層可改類型（含主層），保留 ID、Shape、Transform、引用及主層身分；顯示名稱隨類型改變。候選須唯一，UI 排除已用類型，不自動交換。
+未來 UI 預填主層 Shape 類型、尺寸、必要方向及局部旋轉，建立前可修改。Factory 仍預設零 Transform，各層互相獨立。
+
+009D 待實作的整體移動旋轉不改局部定位；固定中心 Resize 不補償；固定側邊 Resize 主層由 Land Position 吸收補償，其他層局部值不變；非主層補償自身局部位置。所有操作受 §6 鎖定政策約束。所有層可改類型（含主層），保留 ID、Shape、Transform、引用及主層身分；顯示名稱隨類型改變。候選須唯一，UI 排除已用類型，不自動交換。
 
 ## 8. Component Reference（OBJ-D08-1～3）
 
@@ -54,7 +57,7 @@ Locked 保護正式資料（名稱、Pin Number、幾何、結構、刪除等）
 
 ## 9. Factory、Update、集合（OBJ-D13-A1～4、D14-A1～3、D17-A1～3、D18-A1）
 
-各 Object 獨立 Factory，共用驗證；嚴格型別、不自動轉換（UUID 小寫正規化為明確例外）。具預設值欄位省略或 undefined 使用預設；null 拒絕；必填欄位不得省略。標準 Factory 見 §15，Land 留待 C；009A 只建立共同欄位，不是完整 Entity。
+各 Object 獨立 Factory，共用驗證；嚴格型別、不自動轉換（UUID 小寫正規化為明確例外）。具預設值欄位省略或 undefined 使用預設；null 拒絕；必填欄位不得省略。標準 Factory 見 §15，Land 見 §16；009A 只建立共同欄位，不是完整 Entity。
 
 對外獨立業務操作，內部共用更新機制，不提供任意 Partial Patch。合法不可變子資料可 Structural Sharing；合法 No-op 回傳原實例。先驗證來源及輸入，再檢查鎖定，再判斷 No-op，最後建立凍結候選。失敗不改原資料。已鎖定時即使改為相同名稱仍拒絕。
 
@@ -172,8 +175,8 @@ TBD-01 A、TBD-02 A 均在 PR #12 建立前由人工確認。第一輪獨立審�
 | D19-A10 | 可列舉性與來源拒絕 | 08～10、16 | R1-AC03～06，OBJ-D19-A10 測試 | Implemented |
 | D11、D14、D19-A8～10、D20 | 鎖定與不可變更新、文件、範圍及 PR | 09～11、24、18～23、25 | R1-AC07～10，AC09～11、§10.1、verify、PR #12 | 已通過並合併 |
 | D20-A2 | PR CI、人工審查 | 25 | PR #12、CI 52444605034 | 已通過並合併 |
-| D01～04、D09-6～10、D13～14 | C 的 Land Entity、圖層與 Pin 編輯（標準物件見 §15） | 後續 | 未實作 | Confirmed/Pending |
-| D05、D06、D09-5/13/14/15 修訂、D10～11 | C/D 圖層、定位、父子及世界幾何鎖定；無獨立 Layer Name | 後續 | 未實作 | Confirmed/Pending |
+| D01～04、D09-6～10、D13～14 | C 的 Land Entity、圖層與 Pin 編輯（標準物件見 §15） | §16 | land.test.ts | Implemented（分支） |
+| D05、D06、D09-5/13/14/15 修訂、D10～11 | D 後續定位與世界幾何鎖定（初始定位與父子旗標見 §16）；無獨立 Layer Name | 後續 | 未實作 | Confirmed/Pending |
 | D08、D17 | E/F 引用及整合 | 後續 | 未實作 | Confirmed/Pending |
 | D12、D15、D16、D13～20 剩餘 | 後續對應任務 | 待確認 | 未實作 | TBD |
 
@@ -193,6 +196,8 @@ Numerical Robustness Validation 必須在 Constraint Engine 正式開發前完�
 
 0.2.0（2026-12-29）：保留 009A 歷史，新增 §15 標準物件、31 項決策及 43 項驗收。
 
+0.3.0（2026-12-29）：009B 已合併，新增 §16、六項產品決策、八項技術決策及 34 項驗收。
+
 ## 15. TASK-009B Standard Object
 
 ### 15.1 範圍與責任
@@ -201,9 +206,9 @@ domain-model 定義唯讀 Outline、Lead、Board。每個實例只有 kind、com
 
 ### 15.2 公開型別與操作契約
 
-geometry-core 的 assertPlacedShape(value: unknown): asserts value is PlacedShape 直接檢查原私有 WeakSet，不重建、不求世界包圍盒。application-core 僅匯出下列 11 個函式及兩種輸入型別，不轉匯出正式 Entity。StandardObjectInput 延伸 ObjectCommonFieldsInput，增加 readonly placedShape: PlacedShape。LeadInput 再增加 readonly pinNumber?: string | undefined。
+geometry-core 的 assertPlacedShape(value: unknown): asserts value is PlacedShape 直接檢查原私有 WeakSet，不重建、不求世界包圍盒。009B 當時 application-core 僅匯出下列 11 個函式及兩種輸入型別，不轉匯出正式 Entity。StandardObjectInput 延伸 ObjectCommonFieldsInput，增加 readonly placedShape: PlacedShape。LeadInput 再增加 readonly pinNumber?: string | undefined。
 
-下表 T extends StandardObject，更新結果 K 為 StandardObjectByKind[T['kind']]，保留單一種類或聯合，不承諾保留外加欄位或更窄的型別。Point2D、Shape、DecimalValue、ResizeAnchor 沿用原型別。
+009C 擴充的三項共同屬性操作見 §16.3，其餘維持原契約。下表 T extends StandardObject，更新結果 K 為 StandardObjectByKind[T['kind']]，保留單一種類或聯合，不承諾保留外加欄位或更窄的型別。Point2D、Shape、DecimalValue、ResizeAnchor 沿用原型別。
 
 | 函式 | 參數（依序） | 結果 |
 |---|---|---|
@@ -269,7 +274,7 @@ application-core 只在成功建立或實質更新後將凍結 Entity 加入獨�
 
 ### 15.8 Acceptance Criteria
 
-分支本機驗證涵蓋 01～42，外部 CI 結果查 43。獨立審查與合併依 FLOW-009 另行進行。
+009B 本機驗證涵蓋 01～42，43 對應 CI 52454059571 成功，已獨立審查並合併 PR #13。
 
 | ID | 驗收條件 | 證據 |
 |---|---|---|
@@ -357,4 +362,119 @@ application-core 只在成功建立或實質更新後將凍結 Entity 加入獨�
 
 ### 15.10 延後範圍
 
-009B 的終點是單一合法候選。009C～F、Footprint 集合、Land/Padstack、階層、引用、父子旗標、交易、Command、Undo/Redo、Dimension、Constraint、UI、Renderer、檔案與 §13 延伸功能均未實作。保留 §13 TBD 與 Numerical Robustness Validation 前置里程碑。
+009B 的終點是單一合法候選。當時延後的 Land 結構與旗標見 §16。009B 交付時 009C～F、Footprint 集合、Land/Padstack、階層、引用、父子旗標、交易、Command、Undo/Redo、Dimension、Constraint、UI、Renderer、檔案與 §13 延伸功能均未實作。保留 §13 TBD 與 Numerical Robustness Validation 前置里程碑。
+
+## 16. TASK-009C Land / Padstack Model
+
+### 16.1 範圍與六項人工產品決策
+
+本分支建立單一 Land 候選、局部圖層及初始定位。產品決策（User Decision）與驗收對照如下。AC 省略 AC-009C-。Confirmed / Implemented 限分支實作，不代表已合併。
+
+| ID | 選擇 | 契約 | 實作或文件 | AC | 狀態 |
+|---|---|---|---|---|---|
+| OBJ-D05-C1 | C | 新增 Layer 介面預填 Primary Layer 的 Shape Type、尺寸及必要方向參數，正式建立前可修改 | §7、§16.6 | 30 | Confirmed / Pending（UI） |
+| OBJ-D11-C1 | A | 禁止移除已鎖定的非主層，必須先解鎖 | removePadstackLayer | 20 | Confirmed / Implemented |
+| OBJ-D11-C2 | A | Land Locked 時禁止修改子層自身 Locked | setPadstackLayerLocked | 18 | Confirmed / Implemented |
+| OBJ-D05-C2 | B | 正式 Layer 集合允許自由排序，Primary 身分不變 | reorderPadstackLayers | 06、22 | Confirmed / Implemented |
+| OBJ-D11-C3 | B | Land 未鎖定時，允許已鎖定 Layer 重新排序 | reorderPadstackLayers | 23 | Confirmed / Implemented |
+| OBJ-D06-C1 | B | 新增 Layer 介面預填 Primary Layer 局部旋轉，正式建立前可修改 | §7、§16.6 | 30 | Confirmed / Pending（UI） |
+
+### 16.2 委託技術設計（Technical Decision）
+
+| ID | 實作與理由 | AC |
+|---|---|---|
+| TD-C01 | domain-model/src/land.ts 擁有正式型別。application-core/src/index.ts 保留標準操作及單一入口，land.ts 負責 Land 與層操作。沿用既有三個下層公開入口，無新依賴。 | 01、27～32 |
+| TD-C02 | provenance.ts 共用 Object WeakSet，再依 kind 區分 Standard 與 Land。land.ts 的 Layer WeakSet 獨立。只登記合法凍結結果，保留歷史候選。複製、凍結仿造、JSON 還原及斷言不取得資格。 | 09、12、13、29 |
+| TD-C03 | land.ts 的 transform 用 transform2D 建立世界與局部定位。placeShape 驗 Shape 並保留實例，使用原 DecimalValue 精確規則。只保存一份局部幾何。 | 07～09、30、32 |
+| TD-C04 | snapshot.ts 逐層取 Factory、Transform、Point 的可列舉自有資料描述符。拒絕多餘自有鍵、Symbol、繼承正式欄位、存取器。陣列只取原生 length 與密集自有資料索引，不用外部方法或迭代器，避免二次讀取。 | 10、11 |
+| TD-C05 | createLand 先驗所有層來源、1～8 容量、正規化 ID 及精確類型唯一性、首層零偏移，再凍結獨立陣列。共用合法 Layer，避免深拷貝。 | 02～08、24 |
+| TD-C06 | 共同欄位映射擴充到四類。Layer 更新僅經 Land 和 ID，避免繞過父鎖。標準幾何操作保留標準來源斷言。 | 14～18、27～29 |
+| TD-C07 | 新增附尾，移除保序，排序驗證正規化後完整 ID permutation，拒絕缺漏、重複、未知 ID。主層永久依 ID，順序不代表 PCB 疊構或 UI 暫時排序。 | 19～24 |
+| TD-C08 | 來源 → 輸入 → 目標與候選結構 → 適用鎖定 → 精確 No-op → 凍結登記。錯誤原樣傳遞，失敗不修改原實例、不部分更新。 | 15、18～26 |
+
+### 16.3 正式型別及 Public API
+
+- domain-model 匯出 §7 的 LayerType、PadstackLayer（id、type、visible、locked、局部 placedShape）、Land（kind='land'、common、pinNumber、世界 transform、primaryLayerId、readonly layers）、ObjectByKind（StandardObjectByKind 加 land）及 FootprintObject（四種值的聯合）。欄位均 readonly。StandardObject 保持三類，無獨立層名稱或腳號。
+- application-core 的 PadstackLayerInput 必填 id、type、shape，可選 transform、visible、locked。LandInput 延伸 ObjectCommonFieldsInput，必填 layers，可選 pinNumber、transform。僅省略或自有 undefined 套預設，拒絕 null。旗標預設 true、false，腳號空字串，Transform 預設零位移與零旋轉。指定時須有 position（kind='point'、x、y）與 rotation，角度正規化至 [0,360)。主層可非零旋轉，其他層可偏移。可建立初始鎖定候選。不凍結呼叫端輸入，不限制原型。
+- ID、名稱和腳號沿用 §3～5。每次查詢都驗來源及正規化 UUID。Object 與 Layer 分屬獨立命名空間。允許同 ID 候選。預設名稱由呼叫端按 primaryLayerId 找到主層，用其 Shape kind 呼叫 generateDefaultObjectName。結構變更不自動改名或改腳號。
+- 以下 id 均為 PadstackLayerId，所有 assertion 接收 unknown 並縮窄為對應正式型別。
+
+| 操作 | 參數與結果 |
+|---|---|
+| createPadstackLayer、createLand | 對應 Input → PadstackLayer、Land |
+| assertPadstackLayer、assertLand、assertFootprintObject | 只接受對應登記來源 |
+| renameObject、setObjectVisible、setObjectLocked | T extends FootprintObject 與 string 或 boolean → ObjectByKind[T['kind']]，不保留任意擴充欄位 |
+| setLandPinNumber | Land、string → Land |
+| addPadstackLayer、removePadstackLayer、reorderPadstackLayers | Land 加上合法 Layer、id 或 readonly ID 陣列 → Land |
+| setPadstackLayerType、setPadstackLayerVisible、setPadstackLayerLocked | Land、id、對應 LayerType 或 boolean → Land |
+| isPadstackLayerEffectivelyVisible、isPadstackLayerEffectivelyLocked | Land、id → boolean（§6，即時計算，不保存） |
+
+所有實質更新新建 Land。共同屬性另建 common，腳號僅換 Land。層操作重建陣列，只有層屬性修改另建目標層。共用未變 common、世界 Transform、所有未修改層及既有局部 PlacedShape。合法同值或同序回傳原 Land。無公開登記、通用 Patch、替換、主層改派或定位更新。
+
+非法來源、種類、UUID、類型字串、欄位或描述符拋 TypeError。合法 ID 不存在、重複 ID 或類型、容量、主層移除或偏移、非法排列及鎖定衝突拋 RangeError。下層幾何及數值錯誤維持原契約。
+
+### 16.4 Locked 操作矩陣
+
+| 操作 | Land Locked | 僅目標 Layer Locked | 皆未鎖定 |
+|---|---|---|---|
+| 修改 Land Name | 拒絕 | 允許 | 允許 |
+| 修改 Land Pin Number | 拒絕 | 允許 | 允許 |
+| 修改 Land Visible | 允許 | 允許 | 允許 |
+| 修改 Land Locked | 允許 | 允許 | 允許 |
+| 新增 Layer | 拒絕 | 允許 | 允許 |
+| 移除非主層 | 拒絕 | 拒絕 | 允許 |
+| 移除主層 | 拒絕 | 拒絕 | 拒絕 |
+| 修改 Layer Type | 拒絕 | 拒絕 | 允許 |
+| 修改 Layer Visible | 允許 | 允許 | 允許 |
+| 修改 Layer Locked | 拒絕 | 允許 | 允許 |
+| Layer 排序 | 拒絕 | 允許 | 允許 |
+| 有效狀態查詢 | 允許 | 允許 | 允許 |
+
+鎖定優先於同值及同序判斷。其他層鎖定不阻止新增合法層、改 Land 名稱或腳號。允許新增已鎖定層。層類型變更不得交換，不修改 ID 或主層資格。
+
+### 16.5 AC-009C-01～34 與測試追溯
+
+各列對應 feat/task-009c-land-padstack 的 PR Files changed 與 Head Checks。預設測試位置為 packages/application-core/tests/land.test.ts，C 編號對應測試名稱。型別測試由 tsc 驗證。34 的外部狀態依實際 PR 記錄。
+
+| AC | 驗收條件 | 測試或靜態證據 |
+|---|---|---|
+| AC-009C-01 | 正式型別、完整 Object 聯合、readonly，Layer 無 Name / Pin | land-types.test.ts C01 |
+| AC-009C-02 | 八種 Layer Type × 四種 Shape 全部合法，任一類型可單獨存在 | C02 sole 32 組 |
+| AC-009C-03 | 1～8 層容量限制，空及超量拒絕 | C03 capacity |
+| AC-009C-04 | Layer Type 精確驗證、唯一性、無自動交換 | C04 exact types |
+| AC-009C-05 | UUID 正規化、同 Land Layer ID 唯一、ID namespace 分離 | C05 normalized identities |
+| AC-009C-06 | Primary 首層確立、不可移除或重新指定 | C06 primary follows its ID |
+| AC-009C-07 | Primary 零位移、可非零旋轉、次層可偏移 | C07 independent normalized transforms |
+| AC-009C-08 | 父子 Transform 預設、正規化、凍結，無衍生世界欄位 | C08 sole、independent transforms |
+| AC-009C-09 | Shape 來源驗證、拒絕偽造、保留合法幾何 | C09 shared object registration |
+| AC-009C-10 | Land / Layer Factory 嚴格欄位及巢狀 Descriptor | C10 snapshot every level |
+| AC-009C-11 | 陣列密集 Snapshot，拒絕 Getter、Hole、額外鍵 | C11 capture dense arrays |
+| AC-009C-12 | 來源 Assertion 正確區分，拒絕外部仿造資料 | C12 shared object registration |
+| AC-009C-13 | 允許合法同 ID 候選，無全域 ID Registry | C13 normalized identities |
+| AC-009C-14 | Name / Pin 預設與格式契約，沿用主層 Shape 命名依據 | C14 primary follows its ID、common changes |
+| AC-009C-15 | Land Name / Pin 更新與 Locked，無跨集合查詢 | C15 common changes |
+| AC-009C-16 | 父子 Visible / Locked 預設及有效狀態真值表 | C16 truth tables、sole |
+| AC-009C-17 | 父切換保留子旗標，Layer Visible 例外 | C17 truth tables |
+| AC-009C-18 | 父鎖定拒絕子 Locked 更新，包含同值 | C18 truth tables |
+| AC-009C-19 | 新增附尾、來源、容量、唯一性、父鎖定 | C19 capacity、append |
+| AC-009C-20 | 移除非主層，拒絕鎖定或主層，保留相對順序 | C20 append、primary follows its ID |
+| AC-009C-21 | 任意 Layer Type 合法修改，保留 ID、幾何、Primary、Pin、Name | C21 layer edits、primary follows its ID |
+| AC-009C-22 | 完整 ID permutation，自由移動 Primary，拒絕非法排列 | C22 primary follows its ID |
+| AC-009C-23 | 子鎖定允許排序，父鎖定拒絕，包含同序 | C23 primary follows its ID |
+| AC-009C-24 | 完整 Structural Sharing 矩陣 | C24 common changes、append、layer edits、primary follows its ID |
+| AC-009C-25 | 合法 No-op 回傳原實例，Locked 先於 No-op | C25 common changes、layer edits、truth tables |
+| AC-009C-26 | 錯誤分類、來源優先、失敗原資料不變 | C26 validate before lock、candidate conflicts |
+| AC-009C-27 | 無任意替換、Patch、Register 或獨立 Layer Update | types.test.ts 公開清單、land-types.test.ts |
+| AC-009C-28 | Canonical Kind Mapping 與既有 API 回歸 | land-types.test.ts C28、entity.test.ts |
+| AC-009C-29 | Standard Geometry API 拒絕 Land，009D 未提前實作 | C29 shared object registration、land-types.test.ts |
+| AC-009C-30 | UI 預填僅記錄需求，Factory 維持零 Transform 預設 | §7、C30 sole、independent transforms |
+| AC-009C-31 | 無新依賴、無反向依賴、單一公開入口 | 根 tests/packages.test.ts、tests/consumer.mts、manifest diff |
+| AC-009C-32 | 無數值或幾何演算法改動，NUMERICAL_SPEC 不變 | geometry-core、shared、NUMERICAL_SPEC.md 基準 diff |
+| AC-009C-33 | 全部既有測試、npm ci、npm run verify、git diff --check 通過 | npm ci、verify、git diff --check |
+| AC-009C-34 | 文件版本、決策與測試追溯、PR CI、獨立審查 | 四份文件、PR CI、獨立審查及人工 Merge 待外部核實 |
+
+### 16.6 延後事項與後續交接
+
+- Confirmed / Pending：新增 Layer 的 UI 預填見 §7，不提供預填 Helper，介面可於建立前修改，建立後 Shape、尺寸、旋轉不連動。009D 才處理父子世界合成、輪廓與 Bounds、位置與旋轉更新、Resize、主層固定側邊補償及世界幾何鎖定。
+- Deferred：009E 引用與失效，009F 跨 Land Layer ID、Object ID、分組腳號唯一性與集合整合。重建須給新 ID，歷史重用防護尚未實作。未來還原須保存主層 ID，不得依順序推導。
+- TBD：含鎖定子層的 Land 整體刪除、交易授權、歷史等見 §13。候選來源不授權正式提交。描述符快照不保證抵禦任意敵意 Proxy。保留 Numerical Robustness Validation 里程碑。

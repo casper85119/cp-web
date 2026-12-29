@@ -2,12 +2,13 @@ import type { DecimalValue } from '@cp-web/shared'
 import {
   createObjectCommonFields, renameObjectCommonFields, setObjectCommonFieldsLocked,
   setObjectCommonFieldsVisible, validatePinNumber, equal2D,
-  type StandardObject, type StandardObjectByKind, type Outline, type Lead, type Board,
+  type StandardObject, type ObjectByKind, type FootprintObject, type Outline, type Lead, type Board,
   type ObjectCommonFieldsInput, type ObjectCommonFields, type PlacedShape, type Point2D, type Shape,
 } from '@cp-web/domain-model'
 import {
   assertPlacedShape, withPosition, withRotation, resizeShape, type ResizeAnchor,
 } from '@cp-web/geometry-core'
+import { assertFootprintObject, assertStandardObject, register } from './provenance.ts'
 import { snapshot } from './snapshot.ts'
 
 export interface StandardObjectInput extends ObjectCommonFieldsInput {
@@ -15,18 +16,6 @@ export interface StandardObjectInput extends ObjectCommonFieldsInput {
 }
 export interface LeadInput extends StandardObjectInput {
   readonly pinNumber?: string | undefined
-}
-
-const entities = new WeakSet<StandardObject>()
-
-function register<T extends StandardObject>(entity: T): T {
-  Object.freeze(entity)
-  entities.add(entity)
-  return entity
-}
-
-export function assertStandardObject(value: unknown): asserts value is StandardObject {
-  if (!entities.has(value as StandardObject)) throw new TypeError('Expected a registered standard object')
 }
 
 function prepare(input: LeadInput, lead: boolean) {
@@ -54,25 +43,25 @@ export function createLead(input: LeadInput): Lead {
   return register({ kind: 'lead', common, placedShape, pinNumber })
 }
 
-type Updated<T extends StandardObject> = StandardObjectByKind[T['kind']]
+type Updated<T extends FootprintObject> = ObjectByKind[T['kind']]
 
-function changeCommon<T extends StandardObject>(object: T, common: ObjectCommonFields): Updated<T>
-function changeCommon(object: StandardObject, common: ObjectCommonFields): StandardObject {
+function changeCommon<T extends FootprintObject>(object: T, common: ObjectCommonFields): Updated<T>
+function changeCommon(object: FootprintObject, common: ObjectCommonFields): FootprintObject {
   return common === object.common ? object : register({ ...object, common })
 }
 
-export function renameObject<T extends StandardObject>(object: T, name: string): Updated<T> {
-  assertStandardObject(object)
+export function renameObject<T extends FootprintObject>(object: T, name: string): Updated<T> {
+  assertFootprintObject(object)
   return changeCommon(object, renameObjectCommonFields(object.common, name))
 }
 
-export function setObjectVisible<T extends StandardObject>(object: T, visible: boolean): Updated<T> {
-  assertStandardObject(object)
+export function setObjectVisible<T extends FootprintObject>(object: T, visible: boolean): Updated<T> {
+  assertFootprintObject(object)
   return changeCommon(object, setObjectCommonFieldsVisible(object.common, visible))
 }
 
-export function setObjectLocked<T extends StandardObject>(object: T, locked: boolean): Updated<T> {
-  assertStandardObject(object)
+export function setObjectLocked<T extends FootprintObject>(object: T, locked: boolean): Updated<T> {
+  assertFootprintObject(object)
   return changeCommon(object, setObjectCommonFieldsLocked(object.common, locked))
 }
 
@@ -131,3 +120,11 @@ export function resizeObject<T extends StandardObject>(
   const axes = anchor === undefined ? undefined : snapshot(anchor, [], ['x', 'y'])
   return changeGeometry(object, resizeShape(object.placedShape, sizes, axes))
 }
+
+export { assertFootprintObject, assertStandardObject, assertLand } from './provenance.ts'
+export {
+  type PadstackLayerInput, type LandInput, createPadstackLayer, createLand, assertPadstackLayer,
+  setLandPinNumber, addPadstackLayer, removePadstackLayer, reorderPadstackLayers,
+  setPadstackLayerType, setPadstackLayerVisible, setPadstackLayerLocked,
+  isPadstackLayerEffectivelyVisible, isPadstackLayerEffectivelyLocked,
+} from './land.ts'
