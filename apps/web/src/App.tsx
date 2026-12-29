@@ -1,122 +1,75 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useState, useRef, useEffect } from 'react'
+import type { Target } from '@cp-web/renderer-2d'
+import type { mount, Status } from '@cp-web/renderer-2d/browser'
+import { loadSample, properties, type Row, type project } from './scene.ts'
+import { samples, environment, type Sample } from './samples.ts'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+function Viewer({ scene, change }: { scene: ReturnType<typeof project> & { sample: Sample }, change: (s: Sample) => void }) {
+  const host = useRef<HTMLDivElement>(null)
+  const adapter = useRef<ReturnType<typeof mount> | null>(null)
+  const [selected, select] = useState<Row>()
+  const target = useRef<Target | undefined>(undefined)
+  const [status, update] = useState<Status>()
+  const [failure, fail] = useState('')
+  useEffect(() => {
+    let active = true
+    void import('@cp-web/renderer-2d/browser').then(({ mount }) => {
+      if (!active || !host.current) return
+      adapter.current = mount(host.current, scene.items, update, fail)
+      adapter.current.select(target.current)
+    }).catch(error => {
+      if (active) fail(String(error))
+    })
+    return () => {
+      active = false
+      adapter.current?.dispose()
+      adapter.current = null
+    }
+  }, [scene])
+  const cursor = status?.cursor
+  return <>
+    <header><b><span>◈</span> CP Web</b><strong>Geometry Viewer</strong><small>DEMO 0.1</small>
+      <select aria-label="Sample" value={scene.sample} onChange={e => {
+        const sample = samples.find(s => s === e.target.value)
+        if (sample) change(sample)
+      }}>{samples.map(s => <option key={s}>{s}</option>)}</select>
+      <button onClick={() => adapter.current?.fit()}>⛶ Zoom Fit</button>
+    </header>
+    <aside><h2>Object List <small>{scene.collection.objects.length}</small></h2>
+      {['outline', 'lead', 'land', 'board'].map(kind => {
+        const rows = scene.rows.filter(r => r.object.kind === kind)
+        return <section key={kind} className={kind}><h3>{kind}</h3>
+          {rows.map(row => <button key={row.layerId ?? row.id} className={row.layer ? 'child' : ''}
+            aria-pressed={selected?.id === row.id && selected.layerId === row.layerId}
+            onClick={() => {
+              target.current = { id: row.id, layerId: row.layerId }
+              select(row)
+              adapter.current?.select(target.current)
+            }}>
+            {row.layer?.type ?? row.object.common.name}
+            {row.primary && <em title="Primary layer" aria-label="Primary layer">★</em>}
+            <i>{!row.visible && 'Hidden '}{row.locked && 'Locked'}</i>
+          </button>)}
+        </section>
+      })}
+    </aside>
+    <main><div ref={host} className="host" />
+      {failure ? <p role="alert">{failure}</p> : !status ? <p>Loading WebGL…</p> : status.limited ? <p>Scale limit · partial fit</p> : null}
+    </main>
+    <aside><h2>Property Viewer <small>Read only</small></h2>
+      {selected ? <dl>{Object.entries(properties(selected)).map(([key, value]) =>
+        <div key={key}><dt>{key}</dt><dd>{String(value) || '—'}</dd></div>)}</dl> :
+        <article><strong>No selection</strong><p>Select an object or a layer in the Object List to inspect its properties.</p></article>}
+    </aside>
+    <footer>{environment.primaryUnit} │ X {cursor ? cursor.x.toFixed(4) : '—'}  Y {cursor ? cursor.y.toFixed(4) : '—'}
+      <span>{status?.scale.toFixed(2) ?? '—'} px/mm</span>
+      <i>Wheel to zoom · Middle drag to pan</i>
+    </footer>
+  </>
 }
-
-export default App
+export default function App() {
+  const [scene, setScene] = useState(() => loadSample(samples[0]))
+  if (!('items' in scene)) return <p role="alert">{scene.sample} · {scene.error}</p>
+  return <Viewer key={scene.sample} scene={scene} change={s => setScene(loadSample(s))} />
+}

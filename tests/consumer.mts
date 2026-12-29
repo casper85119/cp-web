@@ -48,3 +48,6 @@ if (api.findCollectionObject(renamed, fields.id)?.common.name !== 'Pad' ||
     api.resolveCollectionLocalComponent(renamed, reference).status !== 'resolved' ||
     api.resolveCollectionWorldComponent(renamed, reference).status !== 'resolved' ||
     api.removeCollectionObject(renamed, fields.id).objects.length !== 0) throw new Error('Unexpected collection')
+
+import { screen } from '@cp-web/renderer-2d'
+if (screen({ x: 0, y: 0, scale: 1 }, { x: 1, y: 1 }).y !== -1) throw new Error('Renderer axis')
