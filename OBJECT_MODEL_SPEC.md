@@ -606,7 +606,7 @@ Point 限 kind='point'、x、y。完整尺寸為 Rectangle / Oblong 的 width、
 
 ### 17.6 AC-009D 與測試追溯
 
-Confirmed / Implemented 限任務分支。本機 npm ci 與 npm run verify 通過，16 檔 275 項（保留基準 259 項）。下表 G 為 geometry-core/src/placement.ts，L 為 application-core/src/land-geometry.ts，I 為 application-core/src/geometry-input.ts。D 開頭的案例見 application-core/tests/land-geometry.test.ts。以 feat/task-009d-land-geometry → main 的 PR Files changed、Head Checks 及獨立審查為外部證據。42 待外部驗收。
+Confirmed / Implemented 限任務分支。第一輪審查基準的 npm ci 與 npm run verify 通過，16 檔 275 項（保留基準 259 項）。下表 G 為 geometry-core/src/placement.ts，L 為 application-core/src/land-geometry.ts，I 為 application-core/src/geometry-input.ts。D 開頭的案例見 application-core/tests/land-geometry.test.ts。以 feat/task-009d-land-geometry → main 的 PR Files changed、Head Checks 及獨立審查為外部證據。42 待外部驗收。
 
 | AC | 條件 | 實作 | 測試或靜態證據 |
 |---|---|---|---|
@@ -620,7 +620,7 @@ Confirmed / Implemented 限任務分支。本機 npm ci 與 npm run verify 通�
 | AC-009D-08 | 查詢驗證正式來源與 ID，Locked 時允許查詢 | L | D04–08、D30–32 |
 | AC-009D-09 | Land 絕對世界位置更新正確，所有局部資料不變 | L | D09–13 |
 | AC-009D-10 | Land 絕對世界角度更新正確，所有局部資料不變 | L | D09–13 |
-| AC-009D-11 | Secondary Local Position 可獨立修改 | L | D09–13 |
+| AC-009D-11 | Secondary Local Position 可獨立修改 | L G | D09–13、D-N06、§17.8 |
 | AC-009D-12 | Primary Local Position 一律拒絕，包含零值 | L | D-N10 |
 | AC-009D-13 | Primary / Secondary Local Rotation 可獨立修改 | L | D09–13 |
 | AC-009D-14 | 支援四種 Shape Resize，使用完整參數 | I G | D14–16 |
@@ -658,3 +658,14 @@ Confirmed / Implemented 限任務分支。本機 npm ci 與 npm run verify 通�
 - Confirmed / Pending：未來 Layer Property Editor 採局部座標，UI 與預填延後。
 - Deferred：009E 引用、009F 集合整合、交易、歷史、Constraint、Renderer 與檔案。Land 不提供整體 Resize。
 - TBD：正式產品容差、尺寸適用範圍及 §13 未決事項。
+
+### 17.8 TASK-009D Round 1 Review（PR #15）
+
+審查基準 `73e679833d48be7a665056600eca7f983b53977d`，CI #25 通過，16 檔 275 項。第一輪獨立審查要求修改。保留 0.4.0 及原 42 項驗收，後續 CI 以 PR Head Checks 為準，待第二輪獨立審查與人工合併。
+
+- FINDING-009D-01（P2）：原本直接定位只驗候選中心。D-N06 在父 X=1e39、父角 30°、次層 X=1e25 增加 0.01 時，新舊中心各自可合成，但世界位移從預期 (0.005√3, 0.005) 變成 (0, 0.005)。依 TD-D05，直接定位也須檢查世界位移。
+- geometry-core/src/placement.ts 新增公開 assertLocalPositionMove(parent: Transform2D, before: Transform2D, after: Transform2D): void。逐軸用 requireSum 驗證舊座標加局部差值精確等於新座標，再合成新舊中心。局部位置差在父座標系，僅依父角旋轉。checkMove 沿用 §17.4 的軸向精確加法、P40 相對誤差平方與雙軸相消限制，相消尺度取自位移向量。局部差值不可精確回復、舊中心無法安全投影或世界位移失真時，在鎖定與 No-op 前拋出 RangeError。Factory、Standard Object 及 Resize 行為不變。
+- 父層絕對平移仍可能使次層投影同值。D36 明定未鎖定時保留正式父定位變更，存在鎖定層即拒絕。若要求每個次層都能回收父平移，會改變該接受範圍。父旋轉可能改變偏移層的中心，但零偏移中心可不動。局部旋轉只改方向。旋轉以正式正規化角度和合成有效性判斷，不以中心或輪廓是否變化判斷。世界輪廓仍有 §17.4 的有限精度限制。
+- FINDING-009D-02（P3）：ARCHITECTURE.md 0.9.0 Draft 的需求基準已對齊 PRD.md 0.10.0。
+
+補充驗收依 application-core/tests/land-geometry.test.ts 追溯。R1-AC-01 使用 D-N06 的兩個獨立 Factory 快照證明投影遺失，再驗直接定位及 Resize 均拒絕。R1-AC-02～03 使用 R1 cardinal and general。R1-AC-04～05 使用 R1 cancellation 驗單軸與雙軸正反例。R1-AC-06～07 使用 D-N06、D-N09、D30–32、D36 和 R1 rotations 驗證失敗保留、鎖定及順序。R1-AC-08～10 對照原測試、四個 R1 新測試、本節、架構基準、完整 verify、差異檢查及 PR Checks。

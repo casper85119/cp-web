@@ -3,7 +3,7 @@ import type {
   Land, PadstackLayer, PadstackLayerId, PlacedShape, Point2D, Shape, Transform2D,
 } from '@cp-web/domain-model'
 import {
-  composeTransforms, placeShape, resizeShapeAtParentTransform, shapeWorldBounds, transform2D,
+  assertLocalPositionMove, composeTransforms, placeShape, resizeShapeAtParentTransform, shapeWorldBounds, transform2D,
   union, withPosition, withRotation, worldComponents, type ResizeAnchor,
 } from '@cp-web/geometry-core'
 import { pointSnapshot, resizeSnapshot, samePlacement, sameTransform } from './geometry-input.ts'
@@ -82,7 +82,7 @@ export function setPadstackLayerLocalPosition(land: Land, id: PadstackLayerId, p
   const layer = resolve(land, id)
   const next = withPosition(layer.placedShape, pointSnapshot(position))
   if (layer.id === land.primaryLayerId) throw new RangeError('Cannot position the primary layer')
-  composeTransforms(land.transform, next.transform)
+  assertLocalPositionMove(land.transform, layer.placedShape.transform, next.transform)
   return changeLayer(land, layer, next)
 }
 

@@ -2,7 +2,7 @@
 
 - 版本：0.9.0（Draft，待人工審查）
 - 日期：2026-12-29
-- 需求基準：[PRD.md](PRD.md) 0.9.0、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
+- 需求基準：[PRD.md](PRD.md) 0.10.0、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
 - TASK-008 歷史規格基準：main，commit `c6228ac06cb2921d1df535c97a5697edf12147fd`
 - TASK-009A Implementation Baseline：main `7ba353c28bb5954deed34e5c84f6fbb613d5bce4`，[OBJECT_MODEL_SPEC.md](OBJECT_MODEL_SPEC.md) 0.1.0。009A 已透過 PR #12 合併。
 - TASK-009B Implementation Baseline：main `444e0df0dff4edf77e9c14700c938789922eb63d`，OBJECT_MODEL_SPEC.md 0.2.0 §15。009B 已經 PR #13 合併。
@@ -127,7 +127,7 @@ TASK-009A 在 packages/domain-model/src/object 實作 ID、共同欄位、名稱
 
 009D 將 StandardObjectByKind 移入 domain-model/src/standard-object.ts，land.ts 直接引用該型別。application-core 的 index.ts 僅組裝公開入口，standard-object.ts 和 object-properties.ts 分管標準物件與共用屬性。land-geometry.ts 負責世界查詢、依 ID 編輯與父子鎖，透過 land.ts 共用既有登記。geometry-input.ts 共用描述符快照及精確比較，無新增套件依賴。
 
-geometry-core/src/placement.ts 提供 composeTransforms 及 resizeShapeAtParentTransform，與 resizeShape 共用 planResize、translate、checkMove。主層原始補償量依合成角度旋轉一次，次層另用世界中心差檢查。軸向精確加法、P40 相對誤差平方及雙軸相消尺度只作暫時防護，產品容差仍待確認。極端局部資料可能無法投影。詳見 OBJECT_MODEL_SPEC §17。
+geometry-core/src/placement.ts 提供 composeTransforms、assertLocalPositionMove 及 resizeShapeAtParentTransform，與 resizeShape 共用 planResize、translate、checkMove。主層原始補償量依合成角度旋轉一次，次層另用世界中心差檢查。直接設定次層局部位置時，先精確驗證局部差值，再按父角投影，使用同一防護比較兩次合成的中心差。軸向精確加法、P40 相對誤差平方及雙軸相消尺度只作暫時防護，產品容差仍待確認。極端局部資料可能無法投影。詳見 OBJECT_MODEL_SPEC §17。
 
 009C 在 domain-model/src/land.ts 定義 LayerType、PadstackLayer、Land、ObjectByKind、FootprintObject。application-core/src/index.ts 為唯一入口，共用屬性按正式 kind 映射。provenance.ts 用同一私有 WeakSet 辨識四種 Object，再按 kind 區分 Land 和 StandardObject，標準物件幾何 API 不接受 Land。land.ts 管理獨立 Layer WeakSet、Factory、結構和旗標更新。snapshot.ts 逐層擷取資料描述符及密集陣列，不讀取外部存取器。
 

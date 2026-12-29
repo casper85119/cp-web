@@ -3,7 +3,7 @@ import {
   vector2D, type Vector2D, type Shape, type Point2D, type PlacedShape, type Transform2D,
 } from '@cp-web/domain-model'
 import { turn, zero, quarter, half, threeQuarters } from './angle.ts'
-import { addVector, checkPoint } from './coordinates.ts'
+import { addVector, checkPoint, subtractPoints } from './coordinates.ts'
 import { requireSum } from './exact.ts'
 import {
   componentBounds, createCircle, createDShape, createOblong, createRectangle,
@@ -129,6 +129,22 @@ export function composeTransforms(parent: Transform2D, local: Transform2D): Tran
     position: translate(frame, vector2D(position.x, position.y)),
     rotation: modularSum(frame.rotation, rotation, turn),
   })
+}
+
+/** Validate an absolute local position edit against both projected centers. */
+export function assertLocalPositionMove(parent: Transform2D, before: Transform2D, after: Transform2D) {
+  const frame = checkedTransform(parent)
+  const start = checkedTransform(before)
+  const end = checkedTransform(after)
+  const delta = subtractPoints(end.position, start.position)
+  // Subtraction itself can lose digits before the rotation even starts.
+  requireSum(start.position.x, delta.x, end.position.x)
+  requireSum(start.position.y, delta.y, end.position.y)
+  const from = composeTransforms(frame, start)
+  const to = composeTransforms(frame, end)
+  // Positions are in the parent's axes, unlike shape-local anchor offsets.
+  checkMove({ position: from.position, rotation: frame.rotation }, delta,
+    vectorToWorld(delta, frame), to.position)
 }
 
 function planResize(input: PlacedShape, parameters: Shape['parameters'], anchor: ResizeAnchor = {}) {

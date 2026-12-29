@@ -187,8 +187,26 @@ test('D-N06 guards reject local, composed and final world loss before locks', ()
   // Both large projected offsets individually survive the relative guard.
   // The small difference between them is lost at the parent scale.
   const large = make(t('1e39', '0', '30'), t('1e25'))
-  const shifted = a.setPadstackLayerLocalPosition(large, second, p('10000000000000000000000000.01'))
+  // Independent factory snapshots still expose the projection loss.
+  const shifted = make(t('1e39', '0', '30'), t('10000000000000000000000000.01'))
   expect(world(large, second).position.x.equals(world(shifted, second).position.x)).toBe(true)
+  const destination = local(shifted, 1).position
+  for (const source of [large, a.setPadstackLayerLocked(large, second, true), a.setObjectLocked(large, true)]) {
+    const { layers, transform } = source
+    const layer = layers[1]
+    const placement = layer.placedShape
+    const { shape, transform: original } = placement
+    expect(() => a.setPadstackLayerLocalPosition(source, second, destination))
+      .toThrow('Lost anchor displacement precision')
+    expect(source.transform).toBe(transform)
+    expect(source.layers).toBe(layers)
+    expect(source.layers[1]).toBe(layer)
+    expect(layer.placedShape).toBe(placement)
+    expect(placement.shape).toBe(shape)
+    expect(placement.transform).toBe(original)
+    at(original, '1e25', '0')
+    a.assertLand(source)
+  }
   expect(() => resize(a.setObjectLocked(large, true), second, tiny, { x: 'left' }))
     .toThrow('Lost anchor displacement precision')
   expect(JSON.stringify(old)).toBe(snapshot)
@@ -296,4 +314,47 @@ test('D25 validates other centers before registering a compensated parent', () =
   expect(() => resize(land, first, size('6'), { x: 'left' })).toThrow(RangeError)
   at(world(land, second), '1e-50', '0')
   expect(resize(land, first, size('6')).transform).toBe(land.transform)
+})
+
+test('R1 cardinal and general local translations ignore the layer angle', () => {
+  const axis = make(t('10', '20', '90'), t('1', '2', '45'))
+  const moved = a.setPadstackLayerLocalPosition(axis, second, p('4', '-1'))
+  at(world(axis, second), '8', '21', '135')
+  at(world(moved, second), '11', '24', '135')
+  const old = make(t('10', '20', '30'), t('-1', '2', '60'))
+  const next = a.setPadstackLayerLocalPosition(old, second, p('1', '2'))
+  const before = world(old, second)
+  const after = world(next, second)
+  near(after.position.x.subtract(before.position.x), root3)
+  near(after.position.y.subtract(before.position.y), '1')
+  expect(a.setPadstackLayerLocalPosition(next, second, p('1', '2'))).toBe(next)
+})
+
+test('R1 reject rounded local differences even with an identity parent', () => {
+  const old = make(t(), t('1e40'))
+  expect(() => a.setPadstackLayerLocalPosition(old, second, p('0.01'))).toThrow(RangeError)
+  expect(() => a.setPadstackLayerLocalPosition(make(t(), t('0', '1e40')), second, p('0', '0.01')))
+    .toThrow(RangeError)
+})
+
+test('R1 cancellation applies to the delta only, never a single-axis edit', () => {
+  const old = make(t('1', '0', '45'), t('1', '1'))
+  const next = a.setPadstackLayerLocalPosition(old, second, p('2', '2'))
+  const start = world(old, second).position
+  const end = world(next, second).position
+  near(end.x.subtract(start.x), '0')
+  near(end.y.subtract(start.y), root2)
+  // The next diagonal step recovers 1e-39 in X, visible at the delta scale of one.
+  expect(() => a.setPadstackLayerLocalPosition(next, second, p('3', '3'))).toThrow(RangeError)
+  const almost = make(t('1', '0', '90.' + '0'.repeat(48) + '1'), t('1', '2'))
+  expect(() => a.setPadstackLayerLocalPosition(almost, second, p('2', '2')))
+    .toThrow('Lost anchor displacement precision')
+})
+
+test('R1 rotations can change formal angles without translating centers', () => {
+  const old = make(t(), t())
+  const rotated = a.setLandRotation(old, d('30'))
+  const turned = a.setPadstackLayerLocalRotation(rotated, second, d('60'))
+  at(world(rotated, second), '0', '0', '30')
+  at(world(turned, second), '0', '0', '90')
 })
