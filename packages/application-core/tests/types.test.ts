@@ -12,7 +12,11 @@ export type { register } from '@cp-web/application-core'
 test('AC01,21,34–36 public surface and kind mapping', () => {
   expect(Object.keys(a).sort()).toEqual(['assertStandardObject', 'createBoard', 'createLead', 'createOutline',
     'renameObject', 'resizeObject', 'setLeadPinNumber', 'setObjectLocked', 'setObjectPosition',
-    'setObjectRotation', 'setObjectVisible'])
+    'setObjectRotation', 'setObjectVisible',
+    'createLand', 'createPadstackLayer', 'assertLand', 'assertFootprintObject', 'assertPadstackLayer',
+    'setLandPinNumber', 'addPadstackLayer', 'removePadstackLayer', 'reorderPadstackLayers',
+    'setPadstackLayerType', 'setPadstackLayerVisible', 'setPadstackLayerLocked',
+    'isPadstackLayerEffectivelyVisible', 'isPadstackLayerEffectivelyLocked'].sort())
   expectTypeOf<StandardObjectKind>().toEqualTypeOf<'lead' | 'board' | 'outline'>()
   expectTypeOf(a.createLead).parameter(0).toEqualTypeOf<a.LeadInput>()
   expectTypeOf(a.createBoard).parameter(0).toEqualTypeOf<a.StandardObjectInput>()

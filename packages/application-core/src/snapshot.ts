@@ -21,3 +21,18 @@ export function snapshot<T extends object>(
   }
   return result as T
 }
+
+// A dense array has exactly one own key per index plus its native length.
+// Check cardinality first so a large sparse length cannot drive allocation.
+export function arraySnapshot<T>(input: readonly T[]): T[] {
+  if (!Array.isArray(input)) throw new TypeError('Expected an array')
+  const length = Object.getOwnPropertyDescriptor(input, 'length')?.value
+  if (Reflect.ownKeys(input).length !== length + 1) throw new TypeError('Unexpected array keys')
+  const result: T[] = []
+  for (let i = 0; i < length; i++) {
+    const item = Object.getOwnPropertyDescriptor(input, i)
+    if (!item?.enumerable || !Object.hasOwn(item, 'value')) throw new TypeError('Expected own data element')
+    result.push(item.value)
+  }
+  return result
+}
