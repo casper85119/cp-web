@@ -52,3 +52,23 @@ export function checkLand(value: unknown, item: unknown) {
   // @ts-expect-error standard objects only
   a.resizeObject(value, item.placedShape.shape.parameters)
 }
+
+test('D37 world reads and scoped writes', () => {
+  expectTypeOf(a.getPadstackLayerWorldTransform).returns.toEqualTypeOf<Land['transform']>()
+  expectTypeOf(a.getPadstackLayerWorldComponents).returns.toEqualTypeOf<ReturnType<typeof import('@cp-web/geometry-core').worldComponents>>()
+  expectTypeOf(a.getPadstackLayerWorldBounds).returns.toEqualTypeOf<ReturnType<typeof a.getLandWorldBounds>>()
+  expectTypeOf(a.setLandPosition).returns.toEqualTypeOf<Land>()
+  expectTypeOf(a.setLandRotation).returns.toEqualTypeOf<Land>()
+  expectTypeOf(a.setPadstackLayerLocalPosition).parameter(1).toEqualTypeOf<PadstackLayer['id']>()
+  expectTypeOf(a.setPadstackLayerLocalRotation).returns.toEqualTypeOf<Land>()
+  expectTypeOf(a.resizePadstackLayer).returns.toEqualTypeOf<Land>()
+})
+
+export function checkWorld(land: Land) {
+  // @ts-expect-error immutable result
+  a.getLandWorldBounds(land).minX = land.transform.position.x
+  // @ts-expect-error no general replacement
+  a.setPlacedShape(land, land.layers[0].placedShape)
+  // @ts-expect-error no whole-land resize
+  a.resizeLand(land, {})
+}

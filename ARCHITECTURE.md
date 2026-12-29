@@ -1,12 +1,13 @@
 # CP Web — 系統架構設計
 
-- 版本：0.8.0（Draft，待人工審查）
+- 版本：0.9.0（Draft，待人工審查）
 - 日期：2026-12-29
 - 需求基準：[PRD.md](PRD.md) 0.9.0、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
 - TASK-008 歷史規格基準：main，commit `c6228ac06cb2921d1df535c97a5697edf12147fd`
 - TASK-009A Implementation Baseline：main `7ba353c28bb5954deed34e5c84f6fbb613d5bce4`，[OBJECT_MODEL_SPEC.md](OBJECT_MODEL_SPEC.md) 0.1.0。009A 已透過 PR #12 合併。
 - TASK-009B Implementation Baseline：main `444e0df0dff4edf77e9c14700c938789922eb63d`，OBJECT_MODEL_SPEC.md 0.2.0 §15。009B 已經 PR #13 合併。
-- TASK-009C Implementation Baseline：main `a6b42c668599ee663b2de074b9123303d64e49d2`，OBJECT_MODEL_SPEC.md 0.3.0 §16。009C 實作限本任務分支。
+- TASK-009C Implementation Baseline：main `a6b42c668599ee663b2de074b9123303d64e49d2`，OBJECT_MODEL_SPEC.md 0.3.0 §16。009C 已合併。
+- TASK-009D Implementation Baseline：main `9fe876034f497dd744372c12e6b8c50e4affd820`（PR #14），15 檔 259 項通過。
 
 PRD 定義產品需求，NUMERICAL_SPEC 定義詳細數值與幾何行為，本文界定架構與模組責任，AGENTS 規範開發流程。
 
@@ -72,7 +73,7 @@ geometry-core 也直接引用 shared。依 GEO-D01～15，domain-model 驗證並
 - domain-model 定義 Shape 聯合型別、各類 Parameters、DShapeDirection、ShapeComponentKey、ShapeComponent、Transform2D 和 PlacedShape，驗證參數欄位與正值。geometry-core 繼續從原入口匯出 Transform2D 型別並負責轉換運算。套件依賴方向不變。
 - geometry-core 依 SHP-D01～25 生成固定局部輪廓，經正式 Line、Arc 建構與端點、鍵、順序、類型及範圍檢查後才回傳。Parameters 是重建來源。凍結的 Components 不可獨立編輯。內部 WeakMap 依 Shape 實例保存已驗證的衍生包圍盒，WeakSet 辨識已建立的 PlacedShape。兩者均留在模組內。複製或反序列化的物件須從參數及 Transform 重新建構。
 - placeShape 組合局部 Shape 與定位快照。withPosition、withRotation 沿用原 Shape。worldComponents 依鍵轉換每條線與弧，shapeWorldBounds 對實際幾何求聯集。resizeShape 接受完整候選參數與可選局部 Anchor，驗證最終方向與尺寸後重建，補償位置，保持旋轉。dShapeFromPoints 以世界中心、角落推導參數，再使用相同的 DShape 工廠。
-- 純函式僅傳回不可變候選資料。Land 世界幾何投影、跨物件引用、Dimension、Constraint、集中式提交、Undo / Redo、Preview 與 Renderer 尚未實作。
+- 純函式僅傳回不可變候選資料。Land 世界幾何按需推導。跨物件引用、Dimension、Constraint、集中式提交、Undo / Redo、Preview 與 Renderer 尚未實作。
 
 ## 3. 預計 Monorepo 結構
 
@@ -123,6 +124,10 @@ Domain Model 的 Outline、Lead、Land、Board、Shape 持有、Layer、UUID v4�
 TASK-009A 在 packages/domain-model/src/object 實作 ID、共同欄位、名稱生成、Pin Number 驗證及集合檢查，由 src/index.ts 匯出並對應現有 Shape 種類。domain-model 僅依賴 shared，不反向引用 geometry-core。Factory 建立 readonly 且凍結的快照。依 OBJ-D19-A8、A10，更新接受完整驗證的外部凍結資料。來源恰有 id、name、visible、locked 四個可列舉自有資料屬性。先驗來源和輸入，再檢查鎖定，合法 No-op 共用原實例，有變更則回傳新凍結候選。依 OBJ-D19-A9，既有名稱集合含非法值時整批拒絕。沿用 TypeError / RangeError。共同欄位合法性不保證正式 Entity 或交易提交合法，也不授予取代物件或繞過鎖定的權限。
 
 009B 的 domain-model 擁有 Outline、Lead、Board、StandardObject 聯合與 Kind 映射。geometry-core 的 assertPlacedShape 重用私有 WeakSet。application-core 負責扁平輸入、Factory、Object 私有 WeakSet、assertStandardObject、專用更新與精確 No-op。合法外部 Common Fields 不取得 Entity 資格。正式集合、交易授權與提交延後。
+
+009D 將 StandardObjectByKind 移入 domain-model/src/standard-object.ts，land.ts 直接引用該型別。application-core 的 index.ts 僅組裝公開入口，standard-object.ts 和 object-properties.ts 分管標準物件與共用屬性。land-geometry.ts 負責世界查詢、依 ID 編輯與父子鎖，透過 land.ts 共用既有登記。geometry-input.ts 共用描述符快照及精確比較，無新增套件依賴。
+
+geometry-core/src/placement.ts 提供 composeTransforms 及 resizeShapeAtParentTransform，與 resizeShape 共用 planResize、translate、checkMove。主層原始補償量依合成角度旋轉一次，次層另用世界中心差檢查。軸向精確加法、P40 相對誤差平方及雙軸相消尺度只作暫時防護，產品容差仍待確認。極端局部資料可能無法投影。詳見 OBJECT_MODEL_SPEC §17。
 
 009C 在 domain-model/src/land.ts 定義 LayerType、PadstackLayer、Land、ObjectByKind、FootprintObject。application-core/src/index.ts 為唯一入口，共用屬性按正式 kind 映射。provenance.ts 用同一私有 WeakSet 辨識四種 Object，再按 kind 區分 Land 和 StandardObject，標準物件幾何 API 不接受 Land。land.ts 管理獨立 Layer WeakSet、Factory、結構和旗標更新。snapshot.ts 逐層擷取資料描述符及密集陣列，不讀取外部存取器。
 
@@ -225,6 +230,8 @@ SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agen
 
 ## 10. 測試策略
 
+009D 使用 land-geometry.test.ts 的 D-N01～10 解析案例、極端位移、鎖定及歷史候選，並擴充公開面與 Consumer。
+
 009C 以 land.test.ts 驗證 32 種組合、來源、陣列、旗標、排序與共用。land-types.test.ts 和 types.test.ts 檢查型別及公開面，consumer.mts 與 packages.test.ts 驗證 Node 24、Vite 及套件方向。
 
 009B 依 OBJECT_MODEL_SPEC.md §15 驗收。application-core 的 entity.test.ts、types.test.ts 涵蓋 12 組建立、來源、描述符、七項更新、數值防護順序、Kind 映射與私有邊界。consumer.mts 保留 25.4 並驗證 Lead 操作。
@@ -272,7 +279,7 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 
 ### 開發里程碑
 
-009A Identity & Common Properties → 009B Standard Object → 009C Land/Padstack → 009D Land Geometry/Transform → 009E Component Reference → 009F Integration/Regression。各子任務從最新已合併 main 開始，個別凍結規格、建立 PR、獨立審查及人工合併。A、B 已合併，C 在分支實作。D 的世界投影、定位與 Resize，E 的引用及 F 的集合整合均未實作。
+009A Identity & Common Properties → 009B Standard Object → 009C Land/Padstack → 009D Land Geometry/Transform → 009E Component Reference → 009F Integration/Regression。各子任務從最新已合併 main 開始，個別凍結規格、建立 PR、獨立審查及人工合併。A、B、C 已合併，D 在分支實作。E 的引用及 F 的集合整合均未實作。
 
 Constraint Engine 正式開發前必須完成 Numerical Robustness Validation，涵蓋代表性尺寸、極端比例、大座標小位移、旋轉相消、精度損失、累積誤差及正式容差策略。P40 相對誤差及相消判準只是暫時防護，產品容差尚待確認。009A 未修改數值規格。
 
@@ -293,3 +300,4 @@ Constraint Engine 正式開發前必須完成 Numerical Robustness Validation，
 - 0.6.0（2026-12-29）同步 Object Model 規格、009A 邊界、分階段流程及數值驗證里程碑。
 - 0.7.0（2026-12-29，Draft）新增 application-core、Standard Object 候選流程、依賴與測試邊界。
 - 0.8.0（2026-12-29，Draft）新增 Land、Layer、來源驗證、集合更新及測試責任。
+- 0.9.0（2026-12-29，Draft）009D 父子合成、逐層編輯、位移驗證與模組邊界。

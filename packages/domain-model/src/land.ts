@@ -1,7 +1,7 @@
 import type { ObjectCommonFields } from './object/common-fields.ts'
 import type { PadstackLayerId } from './object/object-id.ts'
 import type { PlacedShape, Transform2D } from './shape.ts'
-import type { StandardObjectByKind } from './index.ts'
+import type { StandardObjectByKind } from './standard-object.ts'
 
 export type LayerType =
   | 'Top' | 'Bottom'

@@ -92,11 +92,11 @@ export function createLand(input: LandInput): Land {
   })
 }
 
-function checkUnlocked(land: Land) {
+export function checkUnlocked(land: Land) {
   if (land.common.locked) throw new RangeError('Land is locked')
 }
 
-function target(land: Land, id: PadstackLayerId) {
+export function target(land: Land, id: PadstackLayerId) {
   const normalized = createPadstackLayerId(id)
   const layer = land.layers.find(item => item.id === normalized)
   if (!layer) throw new RangeError('Unknown layer ID')
@@ -111,8 +111,8 @@ export function setLandPinNumber(land: Land, pinNumber: string): Land {
 }
 
 // Only pass newly allocated arrays of registered layers with the same primary.
-function withLayers(land: Land, layers: PadstackLayer[]): Land {
-  return register({ ...land, layers: Object.freeze(layers) })
+function withLayers(land: Land, layers: PadstackLayer[], transform = land.transform): Land {
+  return register({ ...land, transform, layers: Object.freeze(layers) })
 }
 
 export function addPadstackLayer(land: Land, layer: PadstackLayer): Land {
@@ -143,9 +143,9 @@ export function reorderPadstackLayers(land: Land, ids: readonly PadstackLayerId[
   return layers.every((layer, i) => layer === land.layers[i]) ? land : withLayers(land, layers)
 }
 
-function edit(land: Land, current: PadstackLayer, next: PadstackLayer) {
+export function edit(land: Land, current: PadstackLayer, next: PadstackLayer, transform = land.transform) {
   const layer = registerLayer(next)
-  return withLayers(land, land.layers.map(item => item === current ? layer : item))
+  return withLayers(land, land.layers.map(item => item === current ? layer : item), transform)
 }
 
 export function setPadstackLayerType(land: Land, id: PadstackLayerId, type: LayerType): Land {

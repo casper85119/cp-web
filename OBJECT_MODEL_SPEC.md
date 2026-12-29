@@ -1,13 +1,14 @@
 # CP Web — Object Model Specification
 
-- 版本：0.3.0
+- 版本：0.4.0
 - 日期：2026-12-29
-- 狀態：業務決策已確認。TASK-009A 已獨立審查並人工合併（PR #12）。TASK-009B 已審查並合併（PR #13）。TASK-009C 分支已實作並通過本機 verify，PR CI 以該提交 Checks 為準，待獨立審查與人工合併。
+- 狀態：業務決策已確認。TASK-009A 已獨立審查並人工合併（PR #12）。TASK-009B 已審查並合併（PR #13）。TASK-009C 已合併（PR #14）。TASK-009D 分支已實作，PR CI 以該提交 Checks 為準，待獨立審查與人工合併。
+- TASK-009D Implementation Baseline：main `9fe876034f497dd744372c12e6b8c50e4affd820`（PR #14），15 檔 259 項通過。
 - TASK-009C Implementation Baseline：main `a6b42c668599ee663b2de074b9123303d64e49d2`（PR #13），13 檔 214 項通過。
 - TASK-009B Implementation Baseline：main `444e0df0dff4edf77e9c14700c938789922eb63d`，CI 52445293343、Deploy 52445293351 成功，11 檔 193 項。
 - TASK-009A Implementation Baseline：`7ba353c28bb5954deed34e5c84f6fbb613d5bce4`（PR #11）。
 - 009A 基準 CI：52256256000；Deploy：52256256051，前次核實均成功。這是基準紀錄，本次 PR 驗證另列。
-- 本次涵蓋 §16 Land / Padstack。009D～F 後續規劃尚未實作。
+- 本次涵蓋 §17 Land Geometry / Transform。009E～F 後續規劃尚未實作。
 
 ## 1. 原則與流程
 
@@ -39,7 +40,7 @@ D09-4 舊 Object Type 前綴已被取代；D09-5、13、15 的獨立 Layer Name 
 
 Object 與每個 Land Layer 均持有布林 visible、locked，預設 true、false，皆為持久化正式屬性。Land 有效子層可見性 = land.common.visible && layer.visible；有效鎖定 = land.common.locked || layer.locked。父狀態不覆寫子層原值。隱藏只影響呈現與畫布 Hit Test/框選，仍可從 Object List 選取並在未鎖定時編輯；正式幾何、約束、引用、唯一性及正式匯出不排除。3D 具體投影與 Dimension 標註可見性 TBD。ENV-004 仍包含隱藏與鎖定的正式尺寸。
 
-Locked 保護正式資料（名稱、Pin Number、幾何、結構、刪除等）；允許選取、檢視、Visible 切換、解除自身鎖定、建立引用及正式計算。父鎖定禁止變更子層 Locked，仍允許切換子層 Visible。已鎖子層不得移除或改類型，父未鎖時可排序已鎖子層。D11-3 A：若整體 Land 操作會改變任何有效鎖定 Layer 的世界幾何，拒絕整個操作；不得僅移動未鎖定層。主層固定側邊 Resize 的補償亦須檢查其他鎖定層。刪除含鎖定子層的父物件、Undo/Redo、匯入與 Constraint 交易細節留待後續確認；不得以候選 API 繞過鎖定。
+Locked 保護正式資料（名稱、Pin Number、幾何、結構、刪除等）；允許選取、檢視、Visible 切換、解除自身鎖定、建立引用及正式計算。父鎖定禁止變更子層 Locked，仍允許切換子層 Visible。已鎖子層不得移除或改類型，父未鎖時可排序已鎖子層。D11-3 A：若整體 Land 操作會改變任何有效鎖定 Layer 的世界幾何，拒絕整個操作；不得僅移動未鎖定層。主層固定側邊 Resize 的補償亦須檢查其他鎖定層。依 §17 保護正式父定位，父未鎖時精確同值不受其他子鎖阻擋。刪除含鎖定子層的父物件、Undo/Redo、匯入與 Constraint 交易細節留待後續確認；不得以候選 API 繞過鎖定。
 
 ## 7. Land / Padstack（OBJ-D05-1～7、D06～D06-7）
 
@@ -49,7 +50,7 @@ Locked 保護正式資料（名稱、Pin Number、幾何、結構、刪除等）
 
 未來 UI 預填主層 Shape 類型、尺寸、必要方向及局部旋轉，建立前可修改。Factory 仍預設零 Transform，各層互相獨立。
 
-009D 待實作的整體移動旋轉不改局部定位；固定中心 Resize 不補償；固定側邊 Resize 主層由 Land Position 吸收補償，其他層局部值不變；非主層補償自身局部位置。所有操作受 §6 鎖定政策約束。所有層可改類型（含主層），保留 ID、Shape、Transform、引用及主層身分；顯示名稱隨類型改變。候選須唯一，UI 排除已用類型，不自動交換。
+依 §17，局部編輯器 UI 延後，主層禁止獨立設定位置。全層 Bounds 包括隱藏及鎖定層，無整體 Resize。整體移動旋轉不改局部定位；固定中心 Resize 不補償；固定側邊 Resize 主層由 Land Position 吸收補償，其他層局部值不變；非主層補償自身局部位置。所有操作受 §6 鎖定政策約束。所有層可改類型（含主層），保留 ID、Shape、Transform、引用及主層身分；顯示名稱隨類型改變。候選須唯一，UI 排除已用類型，不自動交換。
 
 ## 8. Component Reference（OBJ-D08-1～3）
 
@@ -175,8 +176,8 @@ TBD-01 A、TBD-02 A 均在 PR #12 建立前由人工確認。第一輪獨立審�
 | D19-A10 | 可列舉性與來源拒絕 | 08～10、16 | R1-AC03～06，OBJ-D19-A10 測試 | Implemented |
 | D11、D14、D19-A8～10、D20 | 鎖定與不可變更新、文件、範圍及 PR | 09～11、24、18～23、25 | R1-AC07～10，AC09～11、§10.1、verify、PR #12 | 已通過並合併 |
 | D20-A2 | PR CI、人工審查 | 25 | PR #12、CI 52444605034 | 已通過並合併 |
-| D01～04、D09-6～10、D13～14 | C 的 Land Entity、圖層與 Pin 編輯（標準物件見 §15） | §16 | land.test.ts | Implemented（分支） |
-| D05、D06、D09-5/13/14/15 修訂、D10～11 | D 後續定位與世界幾何鎖定（初始定位與父子旗標見 §16）；無獨立 Layer Name | 後續 | 未實作 | Confirmed/Pending |
+| D01～04、D09-6～10、D13～14 | C 的 Land Entity、圖層與 Pin 編輯（標準物件見 §15） | §16 | land.test.ts | 已合併 |
+| D05、D06、D09-5/13/14/15 修訂、D10～11 | D 定位與世界幾何鎖定（初始定位與父子旗標見 §16）；無獨立 Layer Name | §17 | land-geometry.test.ts | Implemented（分支） |
 | D08、D17 | E/F 引用及整合 | 後續 | 未實作 | Confirmed/Pending |
 | D12、D15、D16、D13～20 剩餘 | 後續對應任務 | 待確認 | 未實作 | TBD |
 
@@ -197,6 +198,8 @@ Numerical Robustness Validation 必須在 Constraint Engine 正式開發前完�
 0.2.0（2026-12-29）：保留 009A 歷史，新增 §15 標準物件、31 項決策及 43 項驗收。
 
 0.3.0（2026-12-29）：009B 已合併，新增 §16、六項產品決策、八項技術決策及 34 項驗收。
+
+0.4.0（2026-12-29）：009C 已合併，新增 §17、五項產品決策、九項技術決策及 42 項驗收。
 
 ## 15. TASK-009B Standard Object
 
@@ -368,7 +371,7 @@ application-core 只在成功建立或實質更新後將凍結 Entity 加入獨�
 
 ### 16.1 範圍與六項人工產品決策
 
-本分支建立單一 Land 候選、局部圖層及初始定位。產品決策（User Decision）與驗收對照如下。AC 省略 AC-009C-。Confirmed / Implemented 限分支實作，不代表已合併。
+009C 建立單一 Land 候選、局部圖層及初始定位。產品決策（User Decision）與驗收對照如下。AC 省略 AC-009C-。已由 PR #14 合併。
 
 | ID | 選擇 | 契約 | 實作或文件 | AC | 狀態 |
 |---|---|---|---|---|---|
@@ -409,7 +412,7 @@ application-core 只在成功建立或實質更新後將凍結 Entity 加入獨�
 | setPadstackLayerType、setPadstackLayerVisible、setPadstackLayerLocked | Land、id、對應 LayerType 或 boolean → Land |
 | isPadstackLayerEffectivelyVisible、isPadstackLayerEffectivelyLocked | Land、id → boolean（§6，即時計算，不保存） |
 
-所有實質更新新建 Land。共同屬性另建 common，腳號僅換 Land。層操作重建陣列，只有層屬性修改另建目標層。共用未變 common、世界 Transform、所有未修改層及既有局部 PlacedShape。合法同值或同序回傳原 Land。無公開登記、通用 Patch、替換、主層改派或定位更新。
+所有實質更新新建 Land。共同屬性另建 common，腳號僅換 Land。層操作重建陣列，只有層屬性修改另建目標層。共用未變 common、世界 Transform、所有未修改層及既有局部 PlacedShape。合法同值或同序回傳原 Land。無公開登記、通用 Patch、替換或主層改派。定位更新見 §17。
 
 非法來源、種類、UUID、類型字串、欄位或描述符拋 TypeError。合法 ID 不存在、重複 ID 或類型、容量、主層移除或偏移、非法排列及鎖定衝突拋 RangeError。下層幾何及數值錯誤維持原契約。
 
@@ -471,10 +474,187 @@ application-core 只在成功建立或實質更新後將凍結 Entity 加入獨�
 | AC-009C-31 | 無新依賴、無反向依賴、單一公開入口 | 根 tests/packages.test.ts、tests/consumer.mts、manifest diff |
 | AC-009C-32 | 無數值或幾何演算法改動，NUMERICAL_SPEC 不變 | geometry-core、shared、NUMERICAL_SPEC.md 基準 diff |
 | AC-009C-33 | 全部既有測試、npm ci、npm run verify、git diff --check 通過 | npm ci、verify、git diff --check |
-| AC-009C-34 | 文件版本、決策與測試追溯、PR CI、獨立審查 | 四份文件、PR CI、獨立審查及人工 Merge 待外部核實 |
+| AC-009C-34 | 文件版本、決策與測試追溯、PR CI、獨立審查 | 四份文件、PR #14 已合併 |
 
 ### 16.6 延後事項與後續交接
 
-- Confirmed / Pending：新增 Layer 的 UI 預填見 §7，不提供預填 Helper，介面可於建立前修改，建立後 Shape、尺寸、旋轉不連動。009D 才處理父子世界合成、輪廓與 Bounds、位置與旋轉更新、Resize、主層固定側邊補償及世界幾何鎖定。
+- Confirmed / Pending：新增 Layer 的 UI 預填見 §7，不提供預填 Helper，介面可於建立前修改，建立後 Shape、尺寸、旋轉不連動。
+- Implemented：§17 處理父子世界合成、輪廓與 Bounds、位置與旋轉更新、Resize、主層固定側邊補償及世界幾何鎖定。
 - Deferred：009E 引用與失效，009F 跨 Land Layer ID、Object ID、分組腳號唯一性與集合整合。重建須給新 ID，歷史重用防護尚未實作。未來還原須保存主層 ID，不得依順序推導。
 - TBD：含鎖定子層的 Land 整體刪除、交易授權、歷史等見 §13。候選來源不授權正式提交。描述符快照不保證抵禦任意敵意 Proxy。保留 Numerical Robustness Validation 里程碑。
+
+## 17. TASK-009D Land Geometry / Transform
+
+### 17.1 User Decisions
+
+| Decision ID | 方案 | 正式契約 |
+|---|---|---|
+| OBJ-D11-D1 | A | Locked 保護正式世界 Transform，不考慮旋轉對稱或外觀等價 |
+| OBJ-D11-D2 | B | Land 未鎖定且整體定位為精確 No-op 時，即使存在鎖定子層仍允許 |
+| OBJ-D06-D1 | A | Primary Layer 不提供獨立位置修改，即使輸入零亦拒絕 |
+| OBJ-D06-D2 | A | 未來 Layer Property Editor 使用 Local Coordinate；UI 延後 |
+| OBJ-D06-D3 | A | Land 不提供整體 Resize，各 Layer 獨立修改 |
+
+依序對應 AC-009D-24～25、36（protectChildren），23（move），12（setPadstackLayerLocalPosition），11～13、40（局部 API，UI 延後），14、37、40（逐層 resizePadstackLayer）。程式位於 application-core/src/land-geometry.ts。
+
+### 17.2 Technical Decisions 與驗收索引
+
+| 決策 | 實作與邊界 | AC-009D |
+|---|---|---|
+| TD-D01 | geometry-core/src/placement.ts 的 composeTransforms 先檢查 Transform。世界中心為父位置加上依父角旋轉的局部中心，角度用 modularSum 對 360° 取餘。零偏移保留父位置，零角保留向量，結果凍結。 | 01～03、33 |
+| TD-D02 | land-geometry.ts 依 ID 取層，以 placeShape 建暫時世界定位。worldComponents 保留鍵，shapeWorldBounds 求真實線弧極值，union 包含全層，與順序、類型、顯示或鎖定無關。不得以旋轉局部框替代。 | 04～08 |
+| TD-D03 | application-core/src/index.ts 限定九個新增入口，land-geometry.ts 只接受正式 Land。geometry-input.ts 共用快照。 | 08～13、31、37 |
+| TD-D04 | placement.ts 共用 planResize、applyLocal 和父座標補償，業務層只按主層 ID 選擇補償座標系。 | 14～20、35 |
+| TD-D05 | placement.ts 共用 translate、checkMove、checkTranslation。合成與兩種補償沿用同一數值契約。 | 33～36、38 |
+| TD-D06 | move 和 changeLayer 先驗候選，依正式父定位與精確相等保護鎖定層。 | 21～28、32、36 |
+| TD-D07 | provenance.ts、land.ts 及 placement.ts 各沿用既有私有來源。只在驗收候選後呼叫 edit 或 register。 | 29～32 |
+| TD-D08 | 兩套件 standard-object.ts 分離型別與操作。domain-model 的 land.ts 不再反向引用入口。application-core 的 object-properties.ts 管共用屬性，land.ts 管結構，幾何讀寫獨立。 | 37～40 |
+| TD-D09 | Vitest 驗解析值、極端拒絕及歷史實例，tsc 驗型別，Node 24 和 Vite 驗入口。 | 01～42 |
+
+### 17.3 公開操作
+
+```ts
+getPadstackLayerWorldTransform(
+  land: Land,
+  id: PadstackLayerId,
+): Transform2D
+
+getPadstackLayerWorldComponents(
+  land: Land,
+  id: PadstackLayerId,
+): ReturnType<typeof worldComponents>
+
+getPadstackLayerWorldBounds(
+  land: Land,
+  id: PadstackLayerId,
+): BoundingBox2D
+
+getLandWorldBounds(
+  land: Land,
+): BoundingBox2D
+
+setLandPosition(
+  land: Land,
+  position: Point2D,
+): Land
+
+setLandRotation(
+  land: Land,
+  rotation: DecimalValue,
+): Land
+
+setPadstackLayerLocalPosition(
+  land: Land,
+  id: PadstackLayerId,
+  position: Point2D,
+): Land
+
+setPadstackLayerLocalRotation(
+  land: Land,
+  id: PadstackLayerId,
+  rotation: DecimalValue,
+): Land
+
+resizePadstackLayer(
+  land: Land,
+  id: PadstackLayerId,
+  parameters: Shape['parameters'],
+  anchor?: ResizeAnchor,
+): Land
+```
+
+父和子皆為絕對設定，分別採世界與局部座標。依 primaryLayerId 辨識主層，排序或改類型不改身分。主層局部位置固定零且禁止設定，局部角度可改。Standard 幾何 API 仍排除 Land。無 Layer 世界定位寫入、任意替換或通用 Patch。
+
+Point 限 kind='point'、x、y。完整尺寸為 Rectangle / Oblong 的 width、height，Circle 的 radius，DShape 另需在寬高外提供 direction。Anchor 可省略，x 為 left / center / right、y 為 bottom / center / top，省略或 undefined 取 center，拒絕 null。依 §15 只讀可列舉自有資料描述符，拒絕存取器、繼承正式欄位、未知鍵與 Symbol，不回讀或凍結外部輸入，保留 DecimalValue。無任意 Proxy 隔離保證。
+
+### 17.4 純幾何與安全限制
+
+- 公開 composeTransforms(parent: Transform2D, local: Transform2D): Transform2D。
+- 私有 planResize(input: PlacedShape, parameters: Shape['parameters'], anchor: ResizeAnchor = {}) 回傳 { next: Shape, local: Vector2D }。重建保留類型、Oblong 長軸及 DShape 方向。由新舊局部半尺寸差取得未旋轉位移，左或下為正差，右或上反號，中心或無尺寸變化為零。
+- 公開 resizeShapeAtParentTransform(input: PlacedShape, parent: Transform2D, parameters: Shape['parameters'], anchor: ResizeAnchor = {}, compensation: 'parent' | 'local' = 'local') 回傳凍結的 { parent: Transform2D, placement: PlacedShape }。主層用 parent，原始向量按父子合成角度旋轉一次再加於父位置。次層用 local，按局部角旋轉後加至自身位置，另將原向量依合成角度旋轉，對比新舊合成世界中心差。兩者保持旋轉及未編輯層的局部資料。原 resizeShape 仍僅處理自身。
+- 每個受影響中心都要安全合成。軸向 0/90/180/270° 用 requireSum 精確驗和。一般角度以 P40 HALF_EVEN 檢查 1 加上 (回收位移 / 預期位移 − 1) 的平方仍等於 1。只有雙軸非零時，預期與實際分量絕對值均小於較小原始分量絕對值，且加至該尺度均無法辨識，才可豁免相消殘差。預期零但額外移動亦須拒絕，除非符合該相消規則。
+- 009C Factory 仍接受原合法局部資料，極端情況可能在查詢或更新時拒絕。一般角度世界輪廓不保證精確封閉，解析包圍盒無區間外擴保證。暫時防護不構成產品容差或完整誤差預算。1e-37 僅供小尺度解析值測試。Constraint Engine 前仍須 Numerical Robustness Validation。
+
+### 17.5 鎖定、來源及共用
+
+依序驗正式來源、正規化 ID 與操作輸入、候選及必要數值、父鎖、直接目標鎖、精確 No-op、其他子鎖，最後才登記。精確比較 Decimal 座標、正規化角度、類型、全部尺寸及方向。父同值可免重投影。父實質改變即保護鎖定子層，與外觀、對稱及投影捨入無關。查詢不回寫。格式、來源或結構錯誤為 TypeError，合法但未知 ID、主層定位限制、方向、鎖定及數值限制為 RangeError，下層例外原樣傳遞。
+
+| 操作 | 父鎖定 | 直接目標鎖定 | 其他子層鎖定 |
+|---|---|---|---|
+| Land Position / Rotation 實際改變 | 拒絕 | N/A | 拒絕 |
+| Land Position / Rotation 精確同值 | 拒絕 | N/A | 允許 |
+| Primary Local Position | 拒絕 | 拒絕 | 拒絕 |
+| Secondary Local Position | 拒絕 | 拒絕 | 允許 |
+| Primary / Secondary Local Rotation | 拒絕 | 拒絕 | 允許 |
+| Layer Resize 無父補償 | 拒絕 | 拒絕 | 允許 |
+| Primary Resize 有父補償 | 拒絕 | 拒絕 | 拒絕 |
+| 世界幾何查詢 | 允許 | 允許 | 允許 |
+
+父鎖及直接目標鎖均禁止同值寫入。未改變父定位的操作不受其他鎖定層阻擋。
+
+| 操作 | Land | Common | Parent Transform | Layer Array | 目標 Layer |
+|---|---|---|---|---|---|
+| Land Position / Rotation | 新 | 共用 | 新 | 共用 | 共用 |
+| Secondary Local Position / Rotation | 新 | 共用 | 共用 | 新 | 新 |
+| Primary Local Rotation | 新 | 共用 | 共用 | 新 | 新 |
+| 固定中心 Resize | 新 | 共用 | 共用 | 新 | 新 |
+| Secondary 固定側邊 Resize | 新 | 共用 | 共用 | 新 | 新 |
+| Primary Resize 有父補償 | 新 | 共用 | 新 | 新 | 新 |
+| 合法 No-op | 共用 | 共用 | 共用 | 共用 | 共用 |
+
+未編輯的 Layer 及其 PlacedShape 共用，純定位保留 Shape。失敗不修改歷史實例、不登記新 Entity。來源資格不代表交易授權。
+
+### 17.6 AC-009D 與測試追溯
+
+Confirmed / Implemented 限任務分支。本機 npm ci 與 npm run verify 通過，16 檔 275 項（保留基準 259 項）。下表 G 為 geometry-core/src/placement.ts，L 為 application-core/src/land-geometry.ts，I 為 application-core/src/geometry-input.ts。D 開頭的案例見 application-core/tests/land-geometry.test.ts。以 feat/task-009d-land-geometry → main 的 PR Files changed、Head Checks 及獨立審查為外部證據。42 待外部驗收。
+
+| AC | 條件 | 實作 | 測試或靜態證據 |
+|---|---|---|---|
+| AC-009D-01 | 父子 Transform 公式正確，使用 Decimal 並正規化角度 | G L | D-N01、02 |
+| AC-009D-02 | Cardinal Rotation、零偏移精確，包含 (10,20.15) 解析案例 | G | D-N01 |
+| AC-009D-03 | 一般角度及父子角度合成正確，包含 30° / 45° 解析案例 | G | D-N05、07 |
+| AC-009D-04 | 世界輪廓保留 Component Key，Arc 使用解析極值能力 | L | D04–08 |
+| AC-009D-05 | 各 Layer World Bounds 正確 | L | D04–08 |
+| AC-009D-06 | Land Bounds 包含 Hidden / Locked Layer，與排序及 Type 無關 | L | D04–08 |
+| AC-009D-07 | Land Position 不改為 Bounds Center，不新增世界衍生欄位 | L | D04–08、land.test.ts C02 |
+| AC-009D-08 | 查詢驗證正式來源與 ID，Locked 時允許查詢 | L | D04–08、D30–32 |
+| AC-009D-09 | Land 絕對世界位置更新正確，所有局部資料不變 | L | D09–13 |
+| AC-009D-10 | Land 絕對世界角度更新正確，所有局部資料不變 | L | D09–13 |
+| AC-009D-11 | Secondary Local Position 可獨立修改 | L | D09–13 |
+| AC-009D-12 | Primary Local Position 一律拒絕，包含零值 | L | D-N10 |
+| AC-009D-13 | Primary / Secondary Local Rotation 可獨立修改 | L | D09–13 |
+| AC-009D-14 | 支援四種 Shape Resize，使用完整參數 | I G | D14–16 |
+| AC-009D-15 | 禁止 Shape Type、Oblong 軸、DShape Direction 改變 | G | D14–16 |
+| AC-009D-16 | 固定中心 Resize 不進行位置補償 | G L | D14–16 |
+| AC-009D-17 | Primary 固定左側 4→6，父 X10→11，次層世界 X11.5 | G L | D-N03 |
+| AC-009D-18 | Primary 使用合成世界角度一次補償，局部中心保持零 | G L | D-N04 |
+| AC-009D-19 | Secondary 固定側邊補償自身，父及其他 Layer 不變 | G L | D-N05 |
+| AC-009D-20 | 雙軸 Anchor、縮小、放大及旋轉後固定側邊正確 | G | D-N05 |
+| AC-009D-21 | 父鎖定時所有幾何寫入拒絕，包含同值操作 | L | D-N09 |
+| AC-009D-22 | 直接目標鎖定時拒絕幾何寫入，包含同值操作 | L | D-N09 |
+| AC-009D-23 | 父未鎖且存在鎖定子層時，父同值及 0°→360° 允許 | L | D-N09 |
+| AC-009D-24 | 父實際移動、旋轉時保護鎖定子層，包含對稱 Circle | L | D-N08、D36 |
+| AC-009D-25 | Primary Resize 改變父位置且其他 Layer 鎖定時拒絕 | L | D-N09 |
+| AC-009D-26 | 無父補償及獨立次層操作不受其他 Layer 鎖定影響 | L | D-N09 |
+| AC-009D-27 | Hidden 不影響正式幾何編輯與 Locked 保護 | L | D-N09 |
+| AC-009D-28 | 精確 No-op，合法同值回傳原實例 | I L | D09–13、D14–16、D-N09 |
+| AC-009D-29 | 完整 Structural Sharing 矩陣，原候選不變 | L land.ts | D09–13、D-N03～05、D14–16 |
+| AC-009D-30 | 正式來源及 ID 驗證，歷史候選合法，偽造拒絕 | L land.ts | D30–32、D-N01、D09–13 |
+| AC-009D-31 | 嚴格 Point / Parameters / Anchor Snapshot，Getter 不執行 | I snapshot.ts | D31 |
+| AC-009D-32 | TypeError / RangeError、驗證優先順序及失敗不修改 | G L | D-N06、09、D30–32 |
+| AC-009D-33 | 大座標小位移合成拒絕，Cardinal 精確防護 | G | D-N06 |
+| AC-009D-34 | 一般角度位移遺失拒絕，雙軸相消與單軸反例 | G | D-N07 |
+| AC-009D-35 | Primary 直接世界補償驗證，Secondary 局部與世界雙重驗證 | G | D-N04～06、D35、D25 |
+| AC-009D-36 | 不以投影捨入或外觀等價繞過 Locked / No-op | L | D36、D-N08 |
+| AC-009D-37 | 九項 API 型別、Readonly、無任意替換，Standard API 排除 Land | index.ts L | land-types.test.ts D37、types.test.ts、D30–32 |
+| AC-009D-38 | 共用數值 Guard，既有 Geometry / Standard 行為不變 | G I | anchor.test.ts、entity.test.ts |
+| AC-009D-39 | 模組拆分、公開入口、無新依賴，Node / Vite Consumer 通過 | 兩套件 standard-object.ts | tests/packages.test.ts、tests/consumer.mts、manifest diff |
+| AC-009D-40 | UI、整體 Resize、交易等延後，不新增產品容差 | §17.7 | 公開面與基準 diff |
+| AC-009D-41 | npm ci、npm run verify、git diff --check，259 項基準測試通過 | 任務分支 | npm ci、verify、git diff --check |
+| AC-009D-42 | 文件版本、決策追溯、PR CI 與獨立審查流程 | 四份文件 | PR Checks、獨立審查及人工合併待確認 |
+
+### 17.7 交付邊界
+
+- Confirmed / Pending：未來 Layer Property Editor 採局部座標，UI 與預填延後。
+- Deferred：009E 引用、009F 集合整合、交易、歷史、Constraint、Renderer 與檔案。Land 不提供整體 Resize。
+- TBD：正式產品容差、尺寸適用範圍及 §13 未決事項。

@@ -1,6 +1,6 @@
 # CP Web — Product Requirements Document (PRD)
 
-- 文件版本：0.9.0
+- 文件版本：0.10.0
 - 更新日期：2026-12-29
 - 狀態：Draft / 初步需求輪廓（已納入 Demo_1 介面參考與 Object Model 確認規格）
 - 建立日期：2026-12-24
@@ -63,7 +63,7 @@
 
 每個 Object 代表一個業務實體。Outline、Lead、Board 各持有一個 PlacedShape，Land 則由 1～8 個 Padstack Layer 組成。四種 Object 都支援 Rectangle、Circle、Oblong、DShape，Land 以圖層為單位。建立後不得變更 Object Type、Shape Type、Oblong 長軸或 DShape 局部方向。
 
-以下業務規格已確認。TASK-009A 識別與共同欄位已合併（PR #12）。TASK-009B 三種標準物件已合併（PR #13）。TASK-009C 分支建立 Land、Layer、初始定位、旗標及集合內結構操作，詳見 [Object Model §16](OBJECT_MODEL_SPEC.md#16-task-009c-land--padstack-model)。
+以下業務規格已確認。TASK-009A 識別與共同欄位已合併（PR #12）。TASK-009B 三種標準物件已合併（PR #13）。TASK-009C 已合併（PR #14），建立 Land、Layer、初始定位、旗標及集合內結構操作，詳見 [Object Model §16](OBJECT_MODEL_SPEC.md#16-task-009c-land--padstack-model)。
 
 #### 3.1.2 Object 類型
 
@@ -74,7 +74,9 @@
 | Land | 焊盤；通常包含多層圖形，例如 Top、Bottom、Soldermask 等 |
 | Board | 版邊 |
 
-Padstack 類型為 Top、Bottom、Soldermask_Top、Soldermask_Bottom、Pastemask_Top、Pastemask_Bottom、Internal、Drill，每種最多一層，任一類型可單獨存在。建立時第一層是永久主層，以 primaryLayerId 識別，不可移除或重新指定。Layer Type 即顯示名稱，可修改且保留 ID、幾何與引用。Land 世界定位與各層局部定位分離，主層局部位置固定為零，建立時可指定局部旋轉，後續幾何修改留待 009D。固定側邊改尺寸時的位置補償及鎖定規則見 [Object Model §6～7](OBJECT_MODEL_SPEC.md)。
+Padstack 類型為 Top、Bottom、Soldermask_Top、Soldermask_Bottom、Pastemask_Top、Pastemask_Bottom、Internal、Drill，每種最多一層，任一類型可單獨存在。建立時第一層是永久主層，以 primaryLayerId 識別，不可移除或重新指定。Layer Type 即顯示名稱，可修改且保留 ID、幾何與引用。Land 世界定位與各層局部定位分離，主層局部位置固定為零，主層和次層均可獨立旋轉。固定側邊改尺寸時的位置補償及鎖定規則見 [Object Model §6～7](OBJECT_MODEL_SPEC.md)。
+
+TASK-009D 分支依 OBJECT_MODEL_SPEC §17 實作絕對世界定位、世界輪廓與包圍盒。Land 位置取主層中心，包圍盒涵蓋所有隱藏及鎖定層。移動或旋轉 Land 保留各層局部定位。未來屬性編輯器使用局部座標，UI 延後。僅次層可改局部位置，主層連設零也拒絕。只允許逐層改尺寸，無整體 Resize。固定中心不補償，固定邊界由主層移動 Land 或次層移動自身。父鎖或目標鎖拒絕同值寫入。其他鎖定層阻止父定位實質改變，即使外觀或投影相同。未鎖的父層可接受正規化後的精確同值。
 
 Land 內可自由排序，不改變主層身分，也不表示 PCB 疊構。父未鎖時可排序已鎖子層及解除自身子鎖。已鎖子層不可移除或改類型。父鎖定時禁止改子鎖及排序，包含同值操作，仍可切換 Layer Visible。整體刪除含鎖定子層的 Land 仍待確認。
 
@@ -555,7 +557,7 @@ cp-web/
 
 ## 8. 建議開發階段
 
-009A 識別與共同欄位已合併 → 009B Standard Object 已合併 → 009C Land/Padstack 分支已實作 → 009D Land Geometry/Transform → 009E Component Reference → 009F 集合整合與回歸。D 處理世界幾何與修改，E 處理引用，F 處理集合整合，均延後。Constraint Engine 正式開發前須完成 Numerical Robustness Validation。P40 相對誤差與旋轉相消判準是暫時防護，產品容差待確認。
+009A 識別與共同欄位已合併 → 009B Standard Object 已合併 → 009C Land/Padstack 已合併 → 009D Land Geometry/Transform 分支已實作 → 009E Component Reference → 009F 集合整合與回歸。E 處理引用，F 處理集合整合，均延後。Constraint Engine 正式開發前須完成 Numerical Robustness Validation。P40 相對誤差與旋轉相消判準是暫時防護，產品容差待確認。
 
 以下為建議順序，不代表已確認時程。
 
@@ -684,3 +686,4 @@ cp-web/
 | 0.7.0 | 2026-12-29 | 同步 TASK-009 已確認 Object Model 規格及 009A 分支範圍。完整 Entity 待後續實作。 |
 | 0.8.0 | 2026-12-29 | 009A 合併，009B 標準物件、鎖定、專用操作及候選邊界。 |
 | 0.9.0 | 2026-12-29 | 009B 合併，009C 主層永久身分、排序、父子旗標及 UI 預填規格。 |
+| 0.10.0 | 2026-12-29 | 009C 合併，009D 世界幾何、局部編輯、逐層補償及鎖定。 |
