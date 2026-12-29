@@ -1,6 +1,6 @@
 # CP Web — Product Requirements Document (PRD)
 
-- 文件版本：0.11.0
+- 文件版本：0.12.0
 - 更新日期：2026-12-29
 - 狀態：Draft / 初步需求輪廓（已納入 Demo_1 介面參考與 Object Model 確認規格）
 - 建立日期：2026-12-24
@@ -78,7 +78,7 @@ Padstack 類型為 Top、Bottom、Soldermask_Top、Soldermask_Bottom、Pastemask
 
 TASK-009D 已合併（PR #15），依 OBJECT_MODEL_SPEC §17 實作絕對世界定位、世界輪廓與包圍盒。Land 位置取主層中心，包圍盒涵蓋所有隱藏及鎖定層。移動或旋轉 Land 保留各層局部定位。未來屬性編輯器使用局部座標，UI 延後。僅次層可改局部位置，主層連設零也拒絕。只允許逐層改尺寸，無整體 Resize。固定中心不補償，固定邊界由主層移動 Land 或次層移動自身。父鎖或目標鎖拒絕同值寫入。其他鎖定層阻止父定位實質改變，即使外觀或投影相同。未鎖的父層可接受正規化後的精確同值。
 
-Land 內可自由排序，不改變主層身分，也不表示 PCB 疊構。父未鎖時可排序已鎖子層及解除自身子鎖。已鎖子層不可移除或改類型。父鎖定時禁止改子鎖及排序，包含同值操作，仍可切換 Layer Visible。整體刪除含鎖定子層的 Land 仍待確認。
+Land 內可自由排序，不改變主層身分，也不表示 PCB 疊構。父未鎖時可排序已鎖子層及解除自身子鎖。已鎖子層不可移除或改類型。父鎖定時禁止改子鎖及排序，包含同值操作，仍可切換 Layer Visible。Land 本身或任一圖層鎖定時均禁止刪除 Land，包括隱藏層及主層。
 
 未來新增 Layer 介面預填主層 Shape 類型、尺寸、必要方向及局部旋轉，建立前可修改。UI 尚未實作。Factory 預設零位移和零旋轉，不複製主層，建立後各層獨立。
 
@@ -98,7 +98,9 @@ Land 內可自由排序，不改變主層身分，也不表示 PCB 疊構。父�
 
 
 - Object ID 與 Layer ID 均為 UUID v4，正式值採小寫，在同一 Footprint 內分別唯一。Component Reference 以 Object ID、必要時的 Layer ID 及 Component Key 定位，不能依名稱、類型或索引識別。
-- TASK-009E 分支依 OBJECT_MODEL_SPEC §18 解析單一物件快照。Component Key 固定表示局部方位，旋轉後不改名。隱藏或鎖定不限制唯讀解析。引用失效只診斷原因，不搜尋替代目標或自動重連。世界幾何數值錯誤不使局部引用失效。Copy/Paste 映射延後，Dimension 刪除政策待確認。
+- TASK-009E 已合併（PR #16），依 OBJECT_MODEL_SPEC §18 解析單一物件快照。Component Key 固定表示局部方位，旋轉後不改名。隱藏或鎖定不限制唯讀解析。引用失效只診斷原因，不搜尋替代目標或自動重連。世界幾何數值錯誤不使局部引用失效。Copy/Paste 映射延後，Dimension 刪除政策待確認。
+- TASK-009F 允許空集合及刪除最後一項。依 ID 查詢、在末尾新增、原位更新或移除物件，保留其他物件的相對順序。鎖定物件可新增，必須先解鎖才能刪除。隱藏不改變刪除權限。名稱可重複，隱藏與鎖定均不豁免 ID 或腳號唯一性。衝突時保留原集合。
+- 引用只在指定集合內查找。刪除後新集合找不到原目標，舊集合仍可查詢。重建須使用新 ID，歷史 ID 重用防護與正式交易延後。詳見 [Object Model §19](OBJECT_MODEL_SPEC.md#19-task-009f-object-collection)。
 - Object Name 只供顯示，允許重名。預設以 Shape Type 加底線和同 Object Type 內最小可用正整數命名，Land 取主層 Shape Type。
 - Lead 與 Land 的 Pin Number 預設空字串，可修改，同類非空值唯一，跨類可相同。沒有 Pin Name，Pin Number 與 Object Name 各自獨立。字串驗證見 [Object Model §4～5](OBJECT_MODEL_SPEC.md)。
 - Shape 由 Line／Arc 等基本幾何元素構成。四種基本圖形的 Position 均採局部包圍盒中心，改尺寸須同步維持參數、幾何與定位一致（GEO-002～004）。
@@ -558,7 +560,7 @@ cp-web/
 
 ## 8. 建議開發階段
 
-009A 識別與共同欄位已合併 → 009B Standard Object 已合併 → 009C Land/Padstack 已合併 → 009D Land Geometry/Transform 已合併 → 009E Component Reference 分支已實作，待獨立審查與人工合併 → 009F 集合整合與回歸延後。Constraint Engine 正式開發前須完成 Numerical Robustness Validation。P40 相對誤差與旋轉相消判準是暫時防護，產品容差待確認。
+009A 識別與共同欄位已合併 → 009B Standard Object 已合併 → 009C Land/Padstack 已合併 → 009D Land Geometry/Transform 已合併 → 009E Component Reference 已合併 → 009F 集合整合與回歸分支已實作，待獨立審查與人工合併。Constraint Engine 正式開發前須完成 Numerical Robustness Validation。P40 相對誤差與旋轉相消判準是暫時防護，產品容差待確認。
 
 以下為建議順序，不代表已確認時程。
 
@@ -689,3 +691,4 @@ cp-web/
 | 0.9.0 | 2026-12-29 | 009B 合併，009C 主層永久身分、排序、父子旗標及 UI 預填規格。 |
 | 0.10.0 | 2026-12-29 | 009C 合併，009D 世界幾何、局部編輯、逐層補償及鎖定。 |
 | 0.11.0 | 2026-12-29 | 009D 合併，009E 引用身分、局部方位、失效診斷與世界投影限制。 |
+| 0.12.0 | 2026-12-29 | 009E 合併，009F 集合操作、鎖定刪除與引用生命週期。 |

@@ -1,6 +1,6 @@
 # CP Web — Object Model Specification
 
-- 版本：0.5.0
+- 版本：1.0.0
 - 日期：2026-12-29
 - 狀態：業務決策已確認。TASK-009A 已獨立審查並人工合併（PR #12）。TASK-009B 已審查並合併（PR #13）。TASK-009C 已合併（PR #14）。TASK-009D 已合併（PR #15）。
 - TASK-009E Implementation Baseline：main `ef24c73017716b62aa6e0c391991d78a75613822`（PR #15），16 檔 279/279 通過。
@@ -9,7 +9,7 @@
 - TASK-009B Implementation Baseline：main `444e0df0dff4edf77e9c14700c938789922eb63d`，CI 52445293343、Deploy 52445293351 成功，11 檔 193 項。
 - TASK-009A Implementation Baseline：`7ba353c28bb5954deed34e5c84f6fbb613d5bce4`（PR #11）。
 - 009A 基準 CI：52256256000；Deploy：52256256051，前次核實均成功。這是基準紀錄，本次 PR 驗證另列。
-- 本次涵蓋 §18 Component Reference。TASK-009E Implemented on Branch / Pending Independent Review and Merge。TASK-009F Deferred。
+- TASK-009E 已合併（PR #16）。TASK-009F 分支已實作，待獨立審查與人工合併。1.0.0 僅凍結 TASK-009 已確認範圍，未來 Object 功能仍有待確認項目。
 
 ## 1. 原則與流程
 
@@ -41,7 +41,7 @@ D09-4 舊 Object Type 前綴已被取代；D09-5、13、15 的獨立 Layer Name 
 
 Object 與每個 Land Layer 均持有布林 visible、locked，預設 true、false，皆為持久化正式屬性。Land 有效子層可見性 = land.common.visible && layer.visible；有效鎖定 = land.common.locked || layer.locked。父狀態不覆寫子層原值。隱藏只影響呈現與畫布 Hit Test/框選，仍可從 Object List 選取並在未鎖定時編輯；正式幾何、約束、引用、唯一性及正式匯出不排除。3D 具體投影與 Dimension 標註可見性 TBD。ENV-004 仍包含隱藏與鎖定的正式尺寸。
 
-Locked 保護正式資料（名稱、Pin Number、幾何、結構、刪除等）；允許選取、檢視、Visible 切換、解除自身鎖定、建立引用及正式計算。父鎖定禁止變更子層 Locked，仍允許切換子層 Visible。已鎖子層不得移除或改類型，父未鎖時可排序已鎖子層。D11-3 A：若整體 Land 操作會改變任何有效鎖定 Layer 的世界幾何，拒絕整個操作；不得僅移動未鎖定層。主層固定側邊 Resize 的補償亦須檢查其他鎖定層。依 §17 保護正式父定位，父未鎖時精確同值不受其他子鎖阻擋。刪除含鎖定子層的父物件、Undo/Redo、匯入與 Constraint 交易細節留待後續確認；不得以候選 API 繞過鎖定。
+Locked 保護正式資料（名稱、Pin Number、幾何、結構、刪除等）；允許選取、檢視、Visible 切換、解除自身鎖定、建立引用及正式計算。父鎖定禁止變更子層 Locked，仍允許切換子層 Visible。已鎖子層不得移除或改類型，父未鎖時可排序已鎖子層。D11-3 A：若整體 Land 操作會改變任何有效鎖定 Layer 的世界幾何，拒絕整個操作；不得僅移動未鎖定層。主層固定側邊 Resize 的補償亦須檢查其他鎖定層。依 §17 保護正式父定位，父未鎖時精確同值不受其他子鎖阻擋。禁止刪除含鎖定子層的 Land。Undo/Redo、匯入與 Constraint 交易細節留待後續確認；不得以候選 API 繞過鎖定。
 
 ## 7. Land / Padstack（OBJ-D05-1～7、D06～D06-7）
 
@@ -179,15 +179,15 @@ TBD-01 A、TBD-02 A 均在 PR #12 建立前由人工確認。第一輪獨立審�
 | D20-A2 | PR CI、人工審查 | 25 | PR #12、CI 52444605034 | 已通過並合併 |
 | D01～04、D09-6～10、D13～14 | C 的 Land Entity、圖層與 Pin 編輯（標準物件見 §15） | §16 | land.test.ts | 已合併 |
 | D05、D06、D09-5/13/14/15 修訂、D10～11 | D 定位與世界幾何鎖定（初始定位與父子旗標見 §16）；無獨立 Layer Name | §17 | land-geometry.test.ts | 已合併 |
-| D08、OBJ-D08-E1～E3 | E 單物件引用 | §18 | component-reference.test.ts | Implemented（分支） |
-| D17 | F 集合整合 | 後續 | 未實作 | Deferred |
+| D08、OBJ-D08-E1～E3 | E 單物件引用 | §18 | component-reference.test.ts | 已合併（PR #16） |
+| OBJ-D17-F1、OBJ-D11-F1、OBJ-D17-F2 | F 集合整合 | §19 | object-collection.test.ts | 分支已實作，待獨立審查與人工合併 |
 | D12、D15、D16、D13～20 剩餘 | 後續對應任務 | 待確認 | 未實作 | TBD |
 
-009A Identity & Common Properties → 009B Standard Object → 009C Land/Padstack → 009D Land Geometry/Transform → 009E Component Reference → 009F Integration/Regression。各自獨立 PR。後續跨功能案例：Drill 先建再改 Bottom 主層 ID 不變；八層全滿拒絕新增；Land (10,20) 旋轉 90°、偏移 (0.15,0) 得 (10,20.15)；主層中心 X=10 寬4→6 固定左側得 X=11，次層偏移0.5 得11.5（前提無鎖定阻礙）；鎖定次層世界幾何改變則整體拒絕；刪層重建舊引用失效；偽造 PlacedShape 拒絕。
+009A Identity & Common Properties → 009B Standard Object → 009C Land/Padstack → 009D Land Geometry/Transform → 009E Component Reference → 009F Integration/Regression。各自獨立 PR。009F 跨功能案例：Drill 先建再改 Bottom 主層 ID 不變；八層全滿拒絕新增；Land (10,20) 旋轉 90°、偏移 (0.15,0) 得 (10,20.15)；主層中心 X=10 寬4→6 固定左側得 X=11，次層偏移0.5 得11.5（前提無鎖定阻礙）；鎖定次層世界幾何改變則整體拒絕；刪層重建舊引用失效；偽造 PlacedShape 拒絕。
 
 ## 13. TBD / Deferred 與數值里程碑
 
-Object List 階層、群組、陣列、複製刪除、引用生命週期、Feature、完整集合與交易 API、Undo/Redo 歷史範圍、匯入、Constraint 細節尚待確認。Chamfer/Fillet、Combine OR/NOT/AND/XOR、Pin Template、Linked/Expansion、Lead/Land 轉換延後，不建立占位欄位。
+Object List 階層、群組、陣列、複製與刪除交易、跨歷史引用生命週期、Feature、完整文件與交易 API、Undo/Redo 歷史範圍、匯入、Constraint 細節尚待確認。Chamfer/Fillet、Combine OR/NOT/AND/XOR、Pin Template、Linked/Expansion、Lead/Land 轉換延後，不建立占位欄位。
 
 Numerical Robustness Validation 必須在 Constraint Engine 正式開發前完成：代表性產品尺寸、極端比例、大座標小位移、旋轉相消、精度損失、累積誤差預算及正式容差策略。P40 相對誤差及雙軸旋轉相消判準僅暫時安全防護，不是產品容差；一般角度世界輪廓不保證精確封閉。本版不修改 NUMERICAL_SPEC.md。
 
@@ -204,6 +204,8 @@ Numerical Robustness Validation 必須在 Constraint Engine 正式開發前完�
 0.4.0（2026-12-29）：009C 已合併，新增 §17、五項產品決策、九項技術決策及 42 項驗收。
 
 0.5.0（2026-12-29）：009D 合併，新增 §18、三項產品決策、八項技術決策、35 項驗收與 NRV-009D-01。
+
+1.0.0（2026-12-29）：009E 合併，§19 集合契約與引用查找。
 
 ## 15. TASK-009B Standard Object
 
@@ -484,8 +486,8 @@ application-core 只在成功建立或實質更新後將凍結 Entity 加入獨�
 
 - Confirmed / Pending：新增 Layer 的 UI 預填見 §7，不提供預填 Helper，介面可於建立前修改，建立後 Shape、尺寸、旋轉不連動。
 - Implemented：§17 處理父子世界合成、輪廓與 Bounds、位置與旋轉更新、Resize、主層固定側邊補償及世界幾何鎖定。
-- 009E 引用與失效見 §18。Deferred：009F 跨 Land Layer ID、Object ID、分組腳號唯一性與集合整合。重建須給新 ID，歷史重用防護尚未實作。未來還原須保存主層 ID，不得依順序推導。
-- TBD：含鎖定子層的 Land 整體刪除、交易授權、歷史等見 §13。候選來源不授權正式提交。描述符快照不保證抵禦任意敵意 Proxy。保留 Numerical Robustness Validation 里程碑。
+- 009E 引用與失效見 §18。009F 跨 Land Layer ID、Object ID、分組腳號唯一性與集合整合見 §19。重建須給新 ID，歷史重用防護尚未實作。未來還原須保存主層 ID，不得依順序推導。
+- 含鎖定子層的 Land 禁止整體刪除（§19）。TBD：交易授權、歷史等見 §13。候選來源不授權正式提交。描述符快照不保證抵禦任意敵意 Proxy。保留 Numerical Robustness Validation 里程碑。
 
 ## 17. TASK-009D Land Geometry / Transform
 
@@ -660,7 +662,7 @@ PR #15 已合併。第一輪審查基準的 npm ci 與 npm run verify 通過，1
 ### 17.7 交付邊界
 
 - Confirmed / Pending：未來 Layer Property Editor 採局部座標，UI 與預填延後。
-- 009E 引用見 §18。Deferred：009F 集合整合、交易、歷史、Constraint、Renderer 與檔案。Land 不提供整體 Resize。
+- 009E 引用見 §18。009F 集合整合見 §19。Deferred：交易、歷史、Constraint、Renderer 與檔案。Land 不提供整體 Resize。
 - TBD：正式產品容差、尺寸適用範圍及 §13 未決事項。
 
 ### 17.8 TASK-009D Round 1 Review（PR #15）
@@ -677,7 +679,7 @@ PR #15 已合併。第一輪審查基準的 npm ci 與 npm run verify 通過，1
 ## 18. TASK-009E Component Reference
 
 - TASK-009E Implementation Baseline：main `ef24c73017716b62aa6e0c391991d78a75613822`（PR #15），16 檔 279/279 通過。
-- 基準 CI #27（52472051786）、Deploy #17（52472051956）成功。009E 的 PR 證據另見 feat/task-009e-component-reference → main 的 Files changed 和 Head Checks。Implemented on Branch / Pending Independent Review and Merge。
+- 基準 CI #27（52472051786）、Deploy #17（52472051956）成功。009E 的 PR 證據另見 feat/task-009e-component-reference → main 的 Files changed 和 Head Checks。已合併（PR #16）。
 
 ### 18.1 User Decisions
 
@@ -759,10 +761,20 @@ Land 依 ID 查找後 assertPadstackLayer。兩類皆 assertPlacedShape，再用
 | AC-009E-32 | 唯讀解析不改寫資料，無交易授權 | A E32、E30 |
 | AC-009E-33 | 公開入口與型別，私有邊界及依賴不變 | A E33、types.test.ts、根 consumer.mts 與 packages.test.ts |
 | AC-009E-34 | 既有 279 項及新增正反例、乾淨安裝、完整驗證與差異檢查 | npm ci、npm run verify、git diff --check |
-| AC-009E-35 | 文件、NRV、CI、獨立審查與人工合併 | 四份文件與 PR Checks，審查及合併 Pending |
+| AC-009E-35 | 文件、NRV、CI、獨立審查與人工合併 | 四份文件與 PR #16（已合併） |
 
 ### 18.4 Deferred / TBD
 
-單一正式快照不保證是權威版本。相同 ID 的多份合法快照可並存。009F Deferred，跨物件查找、集合唯一性、歷史 ID 重用、正式提交、Feature Reference、拓樸重映射與交易延後。Copy/Paste 映射、Dimension 刪除政策待確認。
+單一正式快照不保證是權威版本。相同 ID 的多份合法快照可並存。集合查找與唯一性見 §19。歷史 ID 重用防護、正式提交、Feature Reference、拓樸重映射與交易延後。Copy/Paste 映射、Dimension 刪除政策待確認。
 
 NRV-009D-01：Constraint Engine 正式開發前須在 Numerical Robustness Validation 分別檢驗 Land Position、Land Rotation、Primary Resize 對次層世界中心實際位移的影響，並確認極端 Factory 快照的舊世界投影無效時如何修復資料。此追蹤不阻擋 009E。P40 相對誤差與旋轉相消判準僅為暫時防護，不作產品容差。
+
+## 19. TASK-009F Object Collection
+
+完整操作與驗收契約見 [TASK-009F Frozen Spec 1.0.0](docs/tasks/TASK-009F.md)。
+
+- **OBJ-D17-F1 B**　ObjectCollection 僅持有按序排列的唯讀 FootprintObject 陣列。集合與獨立陣列凍結，共用合法 Entity。先驗全部來源再依 §9 驗完整候選。四類共用 Object ID 命名空間，所有 Land 共用另一個 Layer ID 命名空間。Lead、Land 分組比較非空腳號，保留大小寫與前導零。允許重名，隱藏或鎖定均須查重。
+- **OBJ-D11-F1 A**　物件本身鎖定或 Land 任一層鎖定時禁止刪除，含主層與隱藏層。可先依法解鎖再另行操作。新增可接受已鎖定的正式物件。
+- **OBJ-D17-F2 A**　允許空集合及移除最後一項。依正規化 ID 查找，缺少時查詢回傳 undefined，移除或更新拋 RangeError。新增附尾、移除保留相對順序、更新保留索引。
+- 操作先驗集合來源與輸入，僅對該快照內的目標委派 §15～17 專用操作。禁止外部替換、任意 Patch 或批次改寫。保留原有幾何、鎖定與精確同值順序。合法同值共用原集合，實質變更只替換目標，驗完整集合後才回傳新候選。失敗保留原資料。合法快照不授予正式狀態替換權，未來交易須驗最終候選並遵守 CON-002～008。
+- 完整驗證引用後依 Object ID 查找，缺少時回傳凍結的 invalid / object-not-found。命中才依 §18 解析局部或世界元件，不投影其他物件，原數值錯誤照常傳出。移除不影響舊快照。新建應使用新 ID，不自動重連，尚無歷史 ID 重用防護。

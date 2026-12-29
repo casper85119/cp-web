@@ -19,3 +19,9 @@ export {
   type ComponentReferenceFailureReason, type ComponentReferenceResolution,
   resolveLocalComponent, resolveWorldComponent,
 } from './component-reference.ts'
+export type { CollectionObjectOperation } from './collection-operation.ts'
+export {
+  type CollectionComponentReferenceResolution, createObjectCollection, assertObjectCollection,
+  addCollectionObject, removeCollectionObject, findCollectionObject, updateCollectionObject,
+  resolveCollectionLocalComponent, resolveCollectionWorldComponent,
+} from './object-collection.ts'

@@ -1,3 +1,4 @@
+import * as api from '@cp-web/application-core'
 import { resolveLocalComponent, resolveWorldComponent, setLandPosition, getLandWorldBounds, createLand, createPadstackLayer, assertLand, setLandPinNumber, createLead, setLeadPinNumber, setObjectRotation, assertStandardObject } from '@cp-web/application-core'
 import { composeTransforms, placeShape, transform2D, assertPlacedShape, normalizeAngle, createRectangle, localBounds, width } from '@cp-web/geometry-core'
 import { decimal } from '@cp-web/shared'
@@ -39,3 +40,11 @@ const reference = createComponentReference({
 if (!equalComponentReferences(reference, createComponentReference(reference)) ||
     resolveLocalComponent(land, reference).status !== 'resolved' ||
     resolveWorldComponent(moved, reference).status !== 'resolved') throw new Error('Unexpected reference result')
+
+const collection = api.addCollectionObject(api.createObjectCollection([]), moved)
+api.assertObjectCollection(collection)
+const renamed = api.updateCollectionObject(collection, fields.id, { kind: 'renameObject', name: 'Pad' })
+if (api.findCollectionObject(renamed, fields.id)?.common.name !== 'Pad' ||
+    api.resolveCollectionLocalComponent(renamed, reference).status !== 'resolved' ||
+    api.resolveCollectionWorldComponent(renamed, reference).status !== 'resolved' ||
+    api.removeCollectionObject(renamed, fields.id).objects.length !== 0) throw new Error('Unexpected collection')
