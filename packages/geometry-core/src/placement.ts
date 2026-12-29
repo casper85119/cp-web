@@ -18,8 +18,12 @@ export type ResizeAnchor = Readonly<{
 
 const placements = new WeakSet<PlacedShape>()
 
+export function assertPlacedShape(value: unknown): asserts value is PlacedShape {
+  if (!placements.has(value as PlacedShape)) throw new TypeError('Expected a factory-created placement')
+}
+
 function checked(input: PlacedShape) {
-  if (!placements.has(input)) throw new TypeError('Expected a factory-created placement')
+  assertPlacedShape(input)
   return input
 }
 

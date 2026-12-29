@@ -1,10 +1,11 @@
 # CP Web — 系統架構設計
 
-- 版本：0.6.0（Draft，待人工審查）
+- 版本：0.7.0（Draft，待人工審查）
 - 日期：2026-12-29
-- 需求基準：[PRD.md](PRD.md) 0.7.0、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
+- 需求基準：[PRD.md](PRD.md) 0.8.0、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
 - TASK-008 歷史規格基準：main，commit `c6228ac06cb2921d1df535c97a5697edf12147fd`
-- TASK-009A Implementation Baseline：main `7ba353c28bb5954deed34e5c84f6fbb613d5bce4`，[OBJECT_MODEL_SPEC.md](OBJECT_MODEL_SPEC.md) 0.1.0。該基準尚無 009A 實作，以下已實作的 009A 能力限本任務分支。
+- TASK-009A Implementation Baseline：main `7ba353c28bb5954deed34e5c84f6fbb613d5bce4`，[OBJECT_MODEL_SPEC.md](OBJECT_MODEL_SPEC.md) 0.1.0。009A 已透過 PR #12 合併。
+- TASK-009B Implementation Baseline：main `444e0df0dff4edf77e9c14700c938789922eb63d`，OBJECT_MODEL_SPEC.md 0.2.0 §15。以下 009B 實作限任務分支。
 
 PRD 定義產品需求，NUMERICAL_SPEC 定義詳細數值與幾何行為，本文界定架構與模組責任，AGENTS 規範開發流程。
 
@@ -21,7 +22,7 @@ PRD 定義產品需求，NUMERICAL_SPEC 定義詳細數值與幾何行為，本�
 
 ## 2. 目前實際架構（已實作）
 
-根目錄 npm Workspaces 涵蓋 apps/*、packages/*，已建立 apps/web、packages/shared、packages/domain-model、packages/geometry-core。
+根目錄 npm Workspaces 涵蓋 apps/*、packages/*，已建立 apps/web、packages/shared、packages/domain-model、packages/geometry-core、packages/application-core。
 
 ```text
 cp-web/
@@ -32,7 +33,7 @@ cp-web/
 ├── PRD.md
 ├── package.json
 ├── package-lock.json
-├── packages/{shared,domain-model,geometry-core}/{src,tests}/
+├── packages/{shared,domain-model,geometry-core,application-core}/{src,tests}/
 ├── benchmarks/decimal.bench.ts
 ├── tests/smoke.test.ts
 ├── tests/poc/
@@ -59,7 +60,7 @@ cp-web/
 - 根目錄使用 Vitest 5 執行測試。根 dev/build 腳本委派前端；前端 build 為 tsc -b && vite build，另有 lint、preview，無 test 腳本。
 - 專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 與 Pages 部署從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
 - deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。CI 與 Pages 部署各自觸發，部署不會等待 CI 通過。
-- 已實作 @cp-web/geometry-core → @cp-web/domain-model → @cp-web/shared → decimal.js。私有 workspace 以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。apps/server、NestJS、PixiJS、Three.js、Playwright 尚未導入。
+- 已實作 @cp-web/application-core → @cp-web/geometry-core → @cp-web/domain-model → @cp-web/shared → decimal.js。私有 workspace 以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。apps/server、NestJS、PixiJS、Three.js、Playwright 尚未導入。
 
 geometry-core 也直接引用 shared。依 GEO-D01～15，domain-model 驗證並凍結 LineComponent、ArcComponent，arcComponent 僅收標準方向角。geometry-core 的 createArc 接受未正規化方向，提供點、向量、角度、量測、BoundingBox2D 和 Transform2D。世界包圍盒先轉換實際幾何再求極值，不能用局部包圍盒四角代替，也不調整 Position。GEO-004 的標準圖形重建與位置補償已實作，跨物件交易仍待 Application Core 實作。
 
@@ -70,7 +71,7 @@ geometry-core 也直接引用 shared。依 GEO-D01～15，domain-model 驗證並
 - domain-model 定義 Shape 聯合型別、各類 Parameters、DShapeDirection、ShapeComponentKey、ShapeComponent、Transform2D 和 PlacedShape，驗證參數欄位與正值。geometry-core 繼續從原入口匯出 Transform2D 型別並負責轉換運算。套件依賴方向不變。
 - geometry-core 依 SHP-D01～25 生成固定局部輪廓，經正式 Line、Arc 建構與端點、鍵、順序、類型及範圍檢查後才回傳。Parameters 是重建來源。凍結的 Components 不可獨立編輯。內部 WeakMap 依 Shape 實例保存已驗證的衍生包圍盒，WeakSet 辨識已建立的 PlacedShape。兩者均留在模組內。複製或反序列化的物件須從參數及 Transform 重新建構。
 - placeShape 組合局部 Shape 與定位快照。withPosition、withRotation 沿用原 Shape。worldComponents 依鍵轉換每條線與弧，shapeWorldBounds 對實際幾何求聯集。resizeShape 接受完整候選參數與可選局部 Anchor，驗證最終方向與尺寸後重建，補償位置，保持旋轉。dShapeFromPoints 以世界中心、角落推導參數，再使用相同的 DShape 工廠。
-- 純函式僅傳回不可變候選資料。完整 Object、跨物件引用、Dimension、Constraint、集中式提交、Undo / Redo、Preview 與 Renderer 尚未實作。
+- 純函式僅傳回不可變候選資料。Land、跨物件引用、Dimension、Constraint、集中式提交、Undo / Redo、Preview 與 Renderer 尚未實作。
 
 ## 3. 預計 Monorepo 結構
 
@@ -118,7 +119,9 @@ cp-web/
 
 Domain Model 的 Outline、Lead、Land、Board、Shape 持有、Layer、UUID v4、名稱、Pin Number、Visible / Locked 及 Component Reference 依 [Object Model](OBJECT_MODEL_SPEC.md)。群組與陣列仍 TBD。Dimension 約束參數與標註位置分離。可共用的 3D 純幾何邏輯應與 Three.js Adapter 分離，位置待生成規則確認。
 
-TASK-009A 分支在 packages/domain-model/src/object 實作 ID、共同欄位、名稱生成、Pin Number 驗證及集合檢查，由 src/index.ts 匯出並對應現有 Shape 種類。domain-model 僅依賴 shared，不反向引用 geometry-core。Factory 建立 readonly 且凍結的快照。依 OBJ-D19-A8、A10，更新接受完整驗證的外部凍結資料。來源恰有 id、name、visible、locked 四個可列舉自有資料屬性。先驗來源和輸入，再檢查鎖定，合法 No-op 共用原實例，有變更則回傳新凍結候選。依 OBJ-D19-A9，既有名稱集合含非法值時整批拒絕。沿用 TypeError / RangeError。共同欄位合法性不保證正式 Entity 或交易提交合法，也不授予取代物件或繞過鎖定的權限。正式 Entity 的來源驗證、操作及提交權限留待後續子任務。沒有完整 Entity 或 Footprint Collection。PlacedShape 來源驗證邊界留待 009B。
+TASK-009A 在 packages/domain-model/src/object 實作 ID、共同欄位、名稱生成、Pin Number 驗證及集合檢查，由 src/index.ts 匯出並對應現有 Shape 種類。domain-model 僅依賴 shared，不反向引用 geometry-core。Factory 建立 readonly 且凍結的快照。依 OBJ-D19-A8、A10，更新接受完整驗證的外部凍結資料。來源恰有 id、name、visible、locked 四個可列舉自有資料屬性。先驗來源和輸入，再檢查鎖定，合法 No-op 共用原實例，有變更則回傳新凍結候選。依 OBJ-D19-A9，既有名稱集合含非法值時整批拒絕。沿用 TypeError / RangeError。共同欄位合法性不保證正式 Entity 或交易提交合法，也不授予取代物件或繞過鎖定的權限。
+
+009B 的 domain-model 擁有 Outline、Lead、Board、StandardObject 聯合與 Kind 映射。geometry-core 的 assertPlacedShape 重用私有 WeakSet。application-core 負責扁平輸入、Factory、獨立私有 WeakSet、assertStandardObject、專用更新與精確 No-op。合法外部 Common Fields 不取得 Entity 資格。正式集合、交易授權與提交延後。
 
 ## 5. 依賴方向（預計）
 
@@ -131,7 +134,7 @@ TASK-009A 分支在 packages/domain-model/src/object 實作 ID、共同欄位、
 | geometry-core | domain-model、shared |
 | constraint-engine | geometry-core、domain-model、shared |
 | file-format | geometry-core、domain-model、shared |
-| application-core | constraint-engine、geometry-core、domain-model、file-format、shared |
+| application-core | 009B 僅 geometry-core、domain-model、shared。constraint-engine、file-format 為後續規劃 |
 | interaction | application-core、geometry-core、domain-model、shared |
 | renderer-2d | geometry-core、domain-model、shared |
 | renderer-3d | geometry-core、domain-model、shared |
@@ -140,7 +143,10 @@ TASK-009A 分支在 packages/domain-model/src/object 實作 ID、共同欄位、
 
 禁止反向或循環依賴；packages 不依賴 apps，兩個 apps 不互相 import，兩個 Renderer 不互相依賴，核心不依賴 interaction 或 Renderer。interaction 不直接依賴具體 Renderer；由 web 組裝視角轉換與輸入介面。跨模組只透過公開介面，不跨越私有實作。共用契約應放在實際擁有該語意的下層模組，而非一律搬入 shared。前後端通訊契約與傳輸格式 TBD。
 
-## 6. 使用者操作與資料流（預計）
+## 6. 使用者操作與資料流
+
+009B 已實作的更新流程為來源驗證 → 輸入驗證（結構用自有資料描述符快照）→ 適用的幾何候選 → Locked → 精確 No-op → 沿用原實例或登記新凍結候選。候選合法不代表可取代同 ID 的物件。以下完整交易流程為規劃。
+
 
 候選資料先通過單一資料與集合一致性驗證，再執行適用的幾何及約束檢查。Application Core 未來協調交易，只提交完整合法的最終候選，失敗保留原狀。Visible / Locked 是持久化資料，與 Filter、選取和視角狀態分離。
 
@@ -214,6 +220,8 @@ SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agen
 
 ## 10. 測試策略
 
+009B 依 OBJECT_MODEL_SPEC.md §15 驗收。application-core 的 entity.test.ts、types.test.ts 涵蓋 12 組建立、來源、描述符、七項更新、數值防護順序、Kind 映射與私有邊界。consumer.mts 保留 25.4 並驗證 Lead 操作。
+
 009A 依 OBJECT_MODEL_SPEC.md §11～12 驗收。object.test.ts 涵蓋 UUID 品牌不可互換、名稱、Pin Number、Factory、不可變更新、鎖定及集合驗證。typecheck:test 檢查型別，consumer.mts 與 packages.test.ts 驗證 Node、Vite 及相依邊界。沿用 npm run verify，跨模組與交易回歸留待後續。
 
 Vitest 在 Node 執行冒煙、PoC、核心與入口測試。型別檢查另行執行。
@@ -241,7 +249,7 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 | TBD | 風險與後續確認 |
 |---|---|
 | P40 適用值域、誤差與分類容差 | 影響全部幾何與 I/O；尚須以代表性產品資料驗證 |
-| Entity API、PlacedShape 來源驗證、引用生命週期、群組與陣列 | 影響引用穩定性、清單與批次操作；確認 PRD 3.1/3.5 |
+| 集合交易授權、引用生命週期、群組與陣列 | 影響引用穩定性、清單與批次操作；確認 PRD 3.1/3.5 |
 | Dimension 類型、固定基準與求解演算法 | 多解、衝突、循環關聯；以小型案例 PoC 比較策略 |
 | Undo/Redo 範圍及歷史管理 | 大量關聯物件造成記憶體或不完整還原；比較交易紀錄方式 |
 | Hit Test、Zoom、Filter、鎖定 UI 整合、分頁及選取規則 | UI 與正式資料可能混淆；確認狀態歸屬及互動語意 |
@@ -257,7 +265,7 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 
 ### 開發里程碑
 
-009A Identity & Common Properties → 009B Standard Object → 009C Land/Padstack → 009D Land Geometry/Transform → 009E Component Reference → 009F Integration/Regression。各子任務從最新已合併 main 開始，個別凍結規格、建立 PR、獨立審查及人工合併。B～F 未實作。
+009A Identity & Common Properties → 009B Standard Object → 009C Land/Padstack → 009D Land Geometry/Transform → 009E Component Reference → 009F Integration/Regression。各子任務從最新已合併 main 開始，個別凍結規格、建立 PR、獨立審查及人工合併。A 已合併，B 已在分支實作，C～F 未實作。
 
 Constraint Engine 正式開發前必須完成 Numerical Robustness Validation，涵蓋代表性尺寸、極端比例、大座標小位移、旋轉相消、精度損失、累積誤差及正式容差策略。P40 相對誤差及相消判準只是暫時防護，產品容差尚待確認。009A 未修改數值規格。
 
@@ -276,3 +284,4 @@ Constraint Engine 正式開發前必須完成 Numerical Robustness Validation，
 - 0.5.1（2026-12-28）同步 TASK-008 Round 1 數值規格引用，套件邊界不變。
 
 - 0.6.0（2026-12-29）同步 Object Model 規格、009A 邊界、分階段流程及數值驗證里程碑。
+- 0.7.0（2026-12-29，Draft）新增 application-core、Standard Object 候選流程、依賴與測試邊界。

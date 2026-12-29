@@ -1,0 +1,39 @@
+import { expect, expectTypeOf, test } from 'vitest'
+import * as a from '@cp-web/application-core'
+import { assertPlacedShape } from '@cp-web/geometry-core'
+import type { Lead, Board, Outline, StandardObject, StandardObjectKind, PlacedShape } from '@cp-web/domain-model'
+// @ts-expect-error domain-model owns the entity type
+export type { Lead as WrongLead } from '@cp-web/application-core'
+// @ts-expect-error application-core owns the input type
+export type { LeadInput as WrongInput } from '@cp-web/domain-model'
+// @ts-expect-error private registration is not exported
+export type { register } from '@cp-web/application-core'
+
+test('AC01,21,34–36 public surface and kind mapping', () => {
+  expect(Object.keys(a).sort()).toEqual(['assertStandardObject', 'createBoard', 'createLead', 'createOutline',
+    'renameObject', 'resizeObject', 'setLeadPinNumber', 'setObjectLocked', 'setObjectPosition',
+    'setObjectRotation', 'setObjectVisible'])
+  expectTypeOf<StandardObjectKind>().toEqualTypeOf<'lead' | 'board' | 'outline'>()
+  expectTypeOf(a.createLead).parameter(0).toEqualTypeOf<a.LeadInput>()
+  expectTypeOf(a.createBoard).parameter(0).toEqualTypeOf<a.StandardObjectInput>()
+  expectTypeOf(a.renameObject<Outline>).returns.toEqualTypeOf<Outline>()
+  expectTypeOf(a.setObjectLocked<Lead>).returns.toEqualTypeOf<Lead>()
+  expectTypeOf(a.setObjectVisible<Board>).returns.toEqualTypeOf<Board>()
+  expectTypeOf(a.setObjectPosition<Outline | Lead>).returns.toEqualTypeOf<Outline | Lead>()
+  expectTypeOf(a.setObjectRotation<Lead & { extra: true }>).returns.toEqualTypeOf<Lead>()
+  expectTypeOf(a.resizeObject<StandardObject>).returns.toEqualTypeOf<StandardObject>()
+})
+
+// Compile-only checks, included by tests/tsconfig.json.
+export function checkTypes(value: unknown, placement: unknown, outline: Outline) {
+  a.assertStandardObject(value)
+  assertPlacedShape(placement)
+  expectTypeOf(value).toEqualTypeOf<StandardObject>()
+  expectTypeOf(placement).toEqualTypeOf<PlacedShape>()
+  // @ts-expect-error readonly composition
+  value.placedShape = placement
+  // @ts-expect-error lead only
+  a.setLeadPinNumber(outline, '1')
+  // @ts-expect-error number is not a DecimalValue
+  a.setObjectRotation(outline, 90)
+}

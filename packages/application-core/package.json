@@ -1,0 +1,12 @@
+{
+  "name": "@cp-web/application-core",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@cp-web/geometry-core": "0.1.0",
+    "@cp-web/domain-model": "0.1.0",
+    "@cp-web/shared": "0.1.0"
+  }
+}

@@ -1,7 +1,8 @@
-import { normalizeAngle, createRectangle, localBounds, width } from '@cp-web/geometry-core'
+import { createLead, setLeadPinNumber, setObjectRotation, assertStandardObject } from '@cp-web/application-core'
+import { placeShape, transform2D, assertPlacedShape, normalizeAngle, createRectangle, localBounds, width } from '@cp-web/geometry-core'
 import { decimal } from '@cp-web/shared'
 import {
-  convertLength, createObjectCommonFields, createObjectId, generateDefaultObjectName,
+  point2D, type Lead, convertLength, createObjectCommonFields, createObjectId, generateDefaultObjectName,
 } from '@cp-web/domain-model'
 
 const rectangle = createRectangle({ width: normalizeAngle(decimal('361')), height: decimal('2') })
@@ -11,3 +12,13 @@ const fields = createObjectCommonFields({
 })
 if (fields.name !== 'Rectangle_1') throw new Error('Unexpected default name')
 export const result = convertLength(width(localBounds(rectangle)), 'inch', 'mm').toString()
+
+const zero = decimal('0')
+const placedShape = placeShape(rectangle, transform2D(point2D(zero, zero), zero))
+assertPlacedShape(placedShape)
+const lead = createLead({ ...fields, placedShape })
+const rotated: Lead = setObjectRotation(setLeadPinNumber(lead, '01'), decimal('-90'))
+assertStandardObject(rotated)
+if (rotated.pinNumber !== '01' || !rotated.placedShape.transform.rotation.equals(decimal('270'))) {
+  throw new Error('Unexpected lead update')
+}
