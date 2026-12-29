@@ -118,7 +118,7 @@ cp-web/
 
 Domain Model 的 Outline、Lead、Land、Board、Shape 持有、Layer、UUID v4、名稱、Pin Number、Visible / Locked 及 Component Reference 依 [Object Model](OBJECT_MODEL_SPEC.md)。群組與陣列仍 TBD。Dimension 約束參數與標註位置分離。可共用的 3D 純幾何邏輯應與 Three.js Adapter 分離，位置待生成規則確認。
 
-TASK-009A 分支在 packages/domain-model/src/object 實作 ID、共同欄位、名稱生成、Pin Number 驗證及集合檢查，由 src/index.ts 匯出並對應現有 Shape 種類。domain-model 僅依賴 shared，不反向引用 geometry-core。Factory 建立 readonly 且凍結的快照。更新接受完整驗證的外部凍結資料，先驗來源和輸入，再檢查鎖定，合法 No-op 共用原實例，有變更則回傳新凍結候選。既有名稱集合含非法值時整批拒絕。沿用 TypeError / RangeError。沒有完整 Entity 或 Footprint Collection。PlacedShape 來源驗證邊界留待 009B。
+TASK-009A 分支在 packages/domain-model/src/object 實作 ID、共同欄位、名稱生成、Pin Number 驗證及集合檢查，由 src/index.ts 匯出並對應現有 Shape 種類。domain-model 僅依賴 shared，不反向引用 geometry-core。Factory 建立 readonly 且凍結的快照。依 OBJ-D19-A8、A10，更新接受完整驗證的外部凍結資料。來源恰有 id、name、visible、locked 四個可列舉自有資料屬性。先驗來源和輸入，再檢查鎖定，合法 No-op 共用原實例，有變更則回傳新凍結候選。依 OBJ-D19-A9，既有名稱集合含非法值時整批拒絕。沿用 TypeError / RangeError。共同欄位合法性不保證正式 Entity 或交易提交合法，也不授予取代物件或繞過鎖定的權限。正式 Entity 的來源驗證、操作及提交權限留待後續子任務。沒有完整 Entity 或 Footprint Collection。PlacedShape 來源驗證邊界留待 009B。
 
 ## 5. 依賴方向（預計）
 

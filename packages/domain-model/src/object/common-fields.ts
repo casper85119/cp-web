@@ -31,7 +31,7 @@ export function createObjectCommonFields(input: ObjectCommonFieldsInput): Object
   return Object.freeze({ id: normalized, name, visible, locked })
 }
 
-// A frozen accessor can still return changing data. Require four own data
+// A frozen accessor can still return changing data. Require four enumerable own data
 // properties before reading any value or returning the original on a no-op.
 const keys = ['id', 'name', 'visible', 'locked'] as const
 function checkSource(fields: ObjectCommonFields) {
@@ -41,7 +41,9 @@ function checkSource(fields: ObjectCommonFields) {
   }
   for (const key of keys) {
     const descriptor = Object.getOwnPropertyDescriptor(fields, key)
-    if (!descriptor || !Object.hasOwn(descriptor, 'value')) throw new TypeError('Invalid field: ' + key)
+    if (!descriptor || !Object.hasOwn(descriptor, 'value') || descriptor.enumerable !== true) {
+      throw new TypeError('Invalid field: ' + key)
+    }
   }
   if (createObjectId(fields.id) !== fields.id) throw new TypeError('Expected lowercase object ID')
   validateObjectName(fields.name)

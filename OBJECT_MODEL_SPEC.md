@@ -2,7 +2,7 @@
 
 - 版本：0.1.0
 - 日期：2026-12-29
-- 狀態：業務決策已確認。TASK-009A 已在任務分支實作，待 PR 審查及人工合併。
+- 狀態：業務決策已確認。TASK-009A 已在任務分支實作，PR #12 第一輪修正完成，待第二輪獨立審查及人工決定是否合併。
 - Implementation Baseline：`7ba353c28bb5954deed34e5c84f6fbb613d5bce4`（PR #11）。
 - 基準 CI：52256256000；Deploy：52256256051，前次核實均成功。這是基準紀錄，本次 PR 驗證另列。
 - 本次僅涵蓋 §10 的識別與共同欄位。009B～F 後續規劃尚未實作。
@@ -61,7 +61,7 @@ Locked 保護正式資料（名稱、Pin Number、幾何、結構、刪除等）
 
 沿用 Exception：TypeError 用於非法型別、格式、名稱、Pin Number、kind、布林、更新來源；RangeError 用於鎖定改名及重複 Object ID、Layer ID、非空 Pin Number。不引入 Result 或錯誤框架。
 
-## 10. TASK-009A API 與範圍（OBJ-D19-A1～7）
+## 10. TASK-009A API 與範圍（OBJ-D19-A1～10）
 
 放於 packages/domain-model/src/object/，由既有 src/index.ts 公開入口匯出。object-id.ts 定義 ID，names.ts 共用名稱與 Pin 字串驗證，common-fields.ts 定義 ObjectKind、共同欄位與操作，collection-validation.ts 驗證集合。無新 Workspace 或第三方依賴。
 
@@ -98,8 +98,13 @@ function validateUniquePinNumbers(pinNumbers: readonly string[]): void;
 
 ### 10.1 已確認的輸入邊界（2026-12-29）
 
-- TBD-01 選 A。接受非 Factory 建立的凍結資料。來源必須恰有 id、name、visible、locked 四個自有資料欄位，ID 須已為標準小寫，名稱及兩個布林須合法。拒絕可變物件、缺欄、多餘欄位及存取器，違反時拋 TypeError。更新前重驗，合法 No-op 保留原實例。此決策只適用於共同欄位。
-- TBD-02 選 A。generateDefaultObjectName 先逐項驗證所有現有名稱，任一非法即拋 TypeError，合法重名只占用同一序號一次。呼叫端負責先按 Object Type 篩選。
+TBD-01 A、TBD-02 A 均在 PR #12 建立前由人工確認。第一輪獨立審查後再次確認並補登正式 ID，FINDING-009A-01、02 的原阻擋解除。兩者的舊識別僅供追蹤。第三項為第一輪審查後新增的人工決策。
+
+- **OBJ-D19-A8 A（原 TBD-01 A）**：接受 Factory、正式更新結果及合法外部凍結資料。來源須為非 null、非陣列的凍結物件，恰有 id、name、visible、locked 四個符合 A10 的自有資料屬性。不得有存取器或額外自有字串、Symbol 屬性。ID 須已為小寫 UUID v4，名稱合法，兩個旗標均為 boolean。違反即拋 TypeError，不補欄、不正規化或凍結來源。
+- **OBJ-D19-A9 A（原 TBD-02 A）**：呼叫端提供同一 Object Type 的名稱。generateDefaultObjectName 先驗證 Shape['kind'] 及所有既有名稱，包含其他前綴。任一非法即拋 TypeError，不跳過或修剪。以完整字串尋找最小可用正整數序號，合法重名只占一次，保留大小寫與前導零差異，不改輸入。
+- **OBJ-D19-A10 B（FINDING-009A-03）**：四個欄位皆須 enumerable === true。任一不可列舉即拋 TypeError，不自動轉換。改名、變更顯示與鎖定均先驗來源，再驗輸入、檢查適用鎖定規則，最後才判斷 No-op。合法 No-op 回傳原實例，實質修改回傳新凍結資料。
+
+共同欄位合法性不證明正式 Entity 合法，也不授予操作、取代或提交交易的權限。相同 ID 搭配 locked=false 不能解除既有物件的鎖定。正式 Entity 的來源、更新入口與交易權限留待後續子任務。
 
 不實作完整 Object、Padstack、Footprint、Layer Type 結構、父子狀態、世界幾何、Pin Number 更新、Component Reference、Command、Undo/Redo、Constraint、UI、Renderer、File Format。PlacedShape 的 WeakMap/WeakSet 來源驗證邊界留待 009B，不得展開複製、斷言或反向依賴繞過。
 
@@ -112,6 +117,7 @@ function validateUniquePinNumbers(pinNumbers: readonly string[]): void;
 | Pin | 空、A1、EP、001、A/1、A 1、Unicode 合法；純空白、前後空白、控制字元、number 拒絕；A1/a1、01/1 不重複；多空值合法；相同非空值拒絕 |
 | Factory | 省略或 undefined 的預設值；false/true 保留；字串、數字、null 布林拒絕；缺 ID/Name 拒絕；回傳 frozen；非法 ID 不因 brand 斷言通過 |
 | Update | 合法改名新實例、原值不變；合法 No-op 原實例；鎖定改名及相同名拒絕；鎖定 Visible 修改、解鎖允許；非法輸入拒絕且原資料不變 |
+| Round 1 | Factory 與三種修改結果均凍結且只有四個可列舉自有資料欄位。逐欄隱藏時，三種操作各測 No-op 與修改，共 24 組均須拋 TypeError 並保留原描述符。合法外部來源仍可更新，末端其他前綴非法名稱仍須拒絕。 |
 | Collection | 空集合、單值、不同 ID 通過；兩種 ID 各自重複拒絕；大小寫 UUID 同值拒絕；非法 UUID/Pin 拒絕；多空 Pin 通過；非空重複拒絕；輸入不變 |
 
 驗收：公開 API、型別與執行期驗證、不可變與 No-op、名稱與唯一性覆蓋完整；不新增反向依賴或循環；不提前實作後續 Entity；不修改 TASK-008 幾何或數值防護；既有測試全通過；根目錄 `npm run verify`（typecheck:test、lint、test、build）通過；文件與實作狀態一致；PR CI 通過並獨立審查。測試數量非驗收指標。型別測試須由 typecheck 驗證。Shape/Padstack Structural Sharing、跨類分組及完整交易整合測試延後。
@@ -154,12 +160,16 @@ function validateUniquePinNumbers(pinNumbers: readonly string[]): void;
 |---|---|---|---|---|
 | D01～04、D09-6 | ObjectKind 型別 | 01、17 | AC01 | Implemented（僅型別） |
 | D07-1～7 | object-id、collection-validation，獨立 ID 與正規化 | 02～03、12～13 | AC01、03、12 | Implemented |
-| D09-1～4、11～12、16～17 | names，使用 Shape 前綴及呼叫端提供的同類名稱 | 04～05 | AC04、05，含 TBD-02 A | Implemented（D09-4 採修訂版） |
+| D09-1～4、11～12、16～17 | names，使用 Shape 前綴及呼叫端提供的同類名稱 | 04～05 | AC04、05，含 D19-A9 | Implemented（D09-4 採修訂版） |
 | D09-7～10、18～20 | names、collection-validation，Pin 驗證及同類唯一性 | 06、14～15 | AC04、06、14 | Implemented（僅驗證） |
 | D10-4～5、D11-1～3 | common-fields，預設狀態、鎖定改名、顯示及解鎖 | 07、11 | AC07、11 | Implemented（僅共同欄位） |
-| D13-A1～4、D14-A1～3 | common-fields，Factory、專用更新、凍結與 No-op | 07～11 | AC07～11，含 TBD-01 A | Implemented |
+| D13-A1～4、D14-A1～3 | common-fields，Factory、專用更新、凍結與 No-op | 07～11 | AC07～11，含 D19-A8 | Implemented |
 | D17-A1～3、D18-A1 | 集合逐項驗證後查重及例外分類 | 12～16 | AC12～16、各組非法輸入 | Implemented |
 | D19-A1～7、D20-A1～2 | 公開入口、範圍、文件、型別與回歸 | 17～24 | AC01、tests/consumer.mts、tests/packages.test.ts、npm run verify、Git diff | Implemented（分支） |
+| D19-A8 | 合法外部凍結資料、來源先於 No-op | 09、10 | R1-AC01、05，AC09～11 | Implemented |
+| D19-A9 | 整批名稱驗證 | 05、16 | R1-AC02，AC05 | Implemented |
+| D19-A10 | 可列舉性與來源拒絕 | 08～10、16 | R1-AC03～06，OBJ-D19-A10 測試 | Implemented |
+| D11、D14、D19-A8～10、D20 | 鎖定與不可變更新、文件、範圍及 PR | 09～11、24、18～23、25 | R1-AC07～10，AC09～11、§10.1、verify、PR #12 | 待第二輪獨立審查 |
 | D20-A2 | PR CI、人工審查 | 25 | 本分支 PR Checks | 待外部驗收 |
 | D01～04、D09-6～10、D13～14 | B/C 正式 Entity、持有 Shape、Pin 編輯 | 後續 | 未實作 | Confirmed/Pending |
 | D05、D06、D09-5/13/14/15 修訂、D10～11 | C/D 圖層、定位、父子及世界幾何鎖定；無獨立 Layer Name | 後續 | 未實作 | Confirmed/Pending |
@@ -177,3 +187,5 @@ Numerical Robustness Validation 必須在 Constraint Engine 正式開發前完�
 ## 14. 版本紀錄
 
 0.1.0：TASK-009A 人工審查版，記錄已確認決策及後續待決事項；取代交接檔中的舊命名、Layer Name、Pin Name 與整體凍結流程提案。本版另納入兩項 A 方案確認、009A 分支實作與驗收對照。
+
+0.1.0（PR #12 第一輪修正）：補登既有 OBJ-D19-A8、A9，新增 OBJ-D19-A10 B 與 R1-AC01～10 驗收對照，保留 AC-009A-01～25。

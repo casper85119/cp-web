@@ -83,7 +83,7 @@ test('AC05 sequence belongs to the caller group and uses the first exact gap', (
   expect(names).toEqual([first, 'Rectangle_2', 'Rectangle_4'])
 })
 
-test('AC05 TBD-02 A reject the entire invalid names array before searching', () => {
+test('AC05 OBJ-D19-A9 reject the entire invalid names array before searching', () => {
   for (const kind of ['outline', 'toString', '__proto__', ['circle'], null]) {
     expect(() => generateDefaultObjectName(kind as 'circle', [])).toThrow(TypeError)
   }
@@ -149,20 +149,59 @@ test('AC11,16 validate before lock, lock before no-op, visibility and unlocking 
   expect(locked).toEqual({ ...fields, locked: true })
 })
 
-test('AC09–11 TBD-01 A accept external frozen data and preserve all four properties', () => {
-  const external = Object.freeze(Object.defineProperty({ ...fields }, 'id', { enumerable: false }))
+test('AC09–11 OBJ-D19-A8 accept external frozen data and preserve all four properties', () => {
+  const external = Object.freeze({ ...fields })
+  expect(external).not.toBe(fields)
   expect(rename(external, name)).toBe(external)
-  expect(rename(external, 'Body')).toEqual({ ...fields, name: 'Body' })
-  expect(show(external, false).id).toBe(id)
-  expect(lock(external, true).id).toBe(id)
+  expect(show(external, true)).toBe(external)
+  expect(lock(external, false)).toBe(external)
+  for (const [next, patch] of [
+    [rename(external, 'Body'), { name: 'Body' }], [show(external, false), { visible: false }],
+    [lock(external, true), { locked: true }],
+  ] as const) {
+    expect(next).not.toBe(external)
+    expect(Object.isFrozen(next)).toBe(true)
+    expect(next).toEqual({ ...fields, ...patch })
+  }
+  expect(external).toEqual(fields)
   expect(() => rename(Object.freeze({ ...fields, locked: true }), name)).toThrow(RangeError)
 })
+
+const fieldKeys = ['id', 'name', 'visible', 'locked'] as const
+
+test('OBJ-D19-A10 factory and updates produce four enumerable own data properties', () => {
+  for (const result of [fields, rename(fields, 'Body'), show(fields, false), lock(fields, true)]) {
+    expect(Object.isFrozen(result)).toBe(true)
+    expect(Reflect.ownKeys(result)).toHaveLength(fieldKeys.length)
+    for (const key of fieldKeys) {
+      expect(Object.getOwnPropertyDescriptor(result, key)).toMatchObject({
+        enumerable: true, value: result[key],
+      })
+    }
+  }
+})
+
+for (const key of fieldKeys) {
+  test('OBJ-D19-A10 reject non-enumerable ' + key + ' before no-op or change', () => {
+    const source = Object.freeze(Object.defineProperty({ ...fields }, key, { enumerable: false }))
+    const before = Object.getOwnPropertyDescriptors(source)
+    for (const value of [name, 'Body']) expect(() => rename(source, value)).toThrow(TypeError)
+    for (const value of [true, false]) {
+      expect(() => show(source, value)).toThrow(TypeError)
+      expect(() => lock(source, value)).toThrow(TypeError)
+    }
+    expect(Object.getOwnPropertyDescriptors(source)).toEqual(before)
+    expect(Object.getOwnPropertyDescriptor(source, key)?.enumerable).toBe(false)
+  })
+}
 
 test('AC09–11,16 reject forged update sources before no-op without invoking accessors', () => {
   let reads = 0
   const accessor = Object.freeze({ ...fields, get name() { reads++; return name } })
   for (const source of [
-    null, undefined, { ...fields }, accessor, Object.freeze({ ...input, visible: true }),
+    null, undefined, Object.freeze([]), { ...fields }, accessor,
+    Object.freeze(Object.defineProperty({ ...fields }, 'name', { set() { reads++ } })),
+    Object.freeze(Object.defineProperty({ ...fields }, 'extra', { value: 1 })), Object.freeze({ ...input, visible: true }),
     Object.freeze({ ...fields, id: upper }), Object.freeze({ ...fields, id: 'bad' }),
     Object.freeze({ ...fields, visible: undefined }), Object.freeze({ ...fields, locked: 0 }),
     Object.freeze({ ...fields, name: '' }), Object.freeze({ ...fields, kind: 'lead' }),
