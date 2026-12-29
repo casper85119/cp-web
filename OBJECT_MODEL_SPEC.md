@@ -1,17 +1,18 @@
 # CP Web — Object Model Specification
 
-- 版本：0.1.0
+- 版本：0.2.0
 - 日期：2026-12-29
-- 狀態：業務決策已確認。TASK-009A 已在任務分支實作，PR #12 第一輪修正完成，待第二輪獨立審查及人工決定是否合併。
-- Implementation Baseline：`7ba353c28bb5954deed34e5c84f6fbb613d5bce4`（PR #11）。
-- 基準 CI：52256256000；Deploy：52256256051，前次核實均成功。這是基準紀錄，本次 PR 驗證另列。
-- 本次僅涵蓋 §10 的識別與共同欄位。009B～F 後續規劃尚未實作。
+- 狀態：業務決策已確認。TASK-009A 已獨立審查並人工合併（PR #12）。TASK-009B 分支已實作並通過本機 verify，PR CI 以該提交 Checks 為準，待獨立審查與人工合併。
+- TASK-009B Implementation Baseline：main `444e0df0dff4edf77e9c14700c938789922eb63d`，CI 52445293343、Deploy 52445293351 成功，11 檔 193 項。
+- TASK-009A Implementation Baseline：`7ba353c28bb5954deed34e5c84f6fbb613d5bce4`（PR #11）。
+- 009A 基準 CI：52256256000；Deploy：52256256051，前次核實均成功。這是基準紀錄，本次 PR 驗證另列。
+- 本次涵蓋 §15 Standard Object。009C～F 後續規劃尚未實作。
 
 ## 1. 原則與流程
 
 Domain Model 為正式業務資料唯一來源。domain-model 僅依賴 shared；geometry-core 可依賴兩者；跨套件只走公開入口。禁止反向依賴、循環依賴、DOM、Renderer 及 UI 依賴。沿用 NUMERICAL_SPEC.md；不變更 Decimal P40、ROUND_HALF_EVEN、局部輪廓及暫時數值防護。正式值以十進位字串建立，Renderer Number 不得回寫。
 
-FLOW-009 A：逐子任務凍結規格、開發、獨立 PR、獨立審查、人工 Merge；後續以合併後 main 為基準。每次追蹤決策、驗收、測試位置及 PR 結果。Confirmed/Pending 表示已確認未實作；Implemented 須有程式與驗證證據；TBD 尚未決；Deferred 明確延後。除 §12 標明的 009A 分支實作外，其餘新增規格為 Confirmed/Pending，除非明列 TBD 或 Deferred；TASK-008 既有 Shape 能力不因此變更。
+FLOW-009 A：逐子任務凍結規格、開發、獨立 PR、獨立審查、人工 Merge；後續以合併後 main 為基準。每次追蹤決策、驗收、測試位置及 PR 結果。Confirmed/Pending 表示已確認未實作；Implemented 須有程式與驗證證據；TBD 尚未決；Deferred 明確延後。除 §12、§15 標明的 009A、009B 實作外，其餘新增規格為 Confirmed/Pending，除非明列 TBD 或 Deferred；TASK-008 既有 Shape 能力不因此變更。
 
 ## 2. Object 與 Shape（OBJ-D01～04、D09-6）
 
@@ -53,7 +54,7 @@ Locked 保護正式資料（名稱、Pin Number、幾何、結構、刪除等）
 
 ## 9. Factory、Update、集合（OBJ-D13-A1～4、D14-A1～3、D17-A1～3、D18-A1）
 
-各 Object 獨立 Factory，共用驗證；嚴格型別、不自動轉換（UUID 小寫正規化為明確例外）。具預設值欄位省略或 undefined 使用預設；null 拒絕；必填欄位不得省略。正式 Factory 留待 B/C；009A 只建立共同欄位，不是完整 Entity。
+各 Object 獨立 Factory，共用驗證；嚴格型別、不自動轉換（UUID 小寫正規化為明確例外）。具預設值欄位省略或 undefined 使用預設；null 拒絕；必填欄位不得省略。標準 Factory 見 §15，Land 留待 C；009A 只建立共同欄位，不是完整 Entity。
 
 對外獨立業務操作，內部共用更新機制，不提供任意 Partial Patch。合法不可變子資料可 Structural Sharing；合法 No-op 回傳原實例。先驗證來源及輸入，再檢查鎖定，再判斷 No-op，最後建立凍結候選。失敗不改原資料。已鎖定時即使改為相同名稱仍拒絕。
 
@@ -104,9 +105,9 @@ TBD-01 A、TBD-02 A 均在 PR #12 建立前由人工確認。第一輪獨立審�
 - **OBJ-D19-A9 A（原 TBD-02 A）**：呼叫端提供同一 Object Type 的名稱。generateDefaultObjectName 先驗證 Shape['kind'] 及所有既有名稱，包含其他前綴。任一非法即拋 TypeError，不跳過或修剪。以完整字串尋找最小可用正整數序號，合法重名只占一次，保留大小寫與前導零差異，不改輸入。
 - **OBJ-D19-A10 B（FINDING-009A-03）**：四個欄位皆須 enumerable === true。任一不可列舉即拋 TypeError，不自動轉換。改名、變更顯示與鎖定均先驗來源，再驗輸入、檢查適用鎖定規則，最後才判斷 No-op。合法 No-op 回傳原實例，實質修改回傳新凍結資料。
 
-共同欄位合法性不證明正式 Entity 合法，也不授予操作、取代或提交交易的權限。相同 ID 搭配 locked=false 不能解除既有物件的鎖定。正式 Entity 的來源、更新入口與交易權限留待後續子任務。
+共同欄位合法性不證明正式 Entity 合法，也不授予操作、取代或提交交易的權限。相同 ID 搭配 locked=false 不能解除既有物件的鎖定。009A 當時延後的標準 Entity 來源與更新入口見 §15，交易權限仍延後。
 
-不實作完整 Object、Padstack、Footprint、Layer Type 結構、父子狀態、世界幾何、Pin Number 更新、Component Reference、Command、Undo/Redo、Constraint、UI、Renderer、File Format。PlacedShape 的 WeakMap/WeakSet 來源驗證邊界留待 009B，不得展開複製、斷言或反向依賴繞過。
+009A 不實作完整 Object、Padstack、Footprint、Layer Type 結構、父子狀態、世界幾何、Pin Number 更新、Component Reference、Command、Undo/Redo、Constraint、UI、Renderer、File Format。PlacedShape 的 WeakMap/WeakSet 來源驗證邊界見 009B §15，不得展開複製、斷言或反向依賴繞過。
 
 ## 11. 測試與驗收（OBJ-D20-A2）
 
@@ -154,7 +155,7 @@ TBD-01 A、TBD-02 A 均在 PR #12 建立前由人工確認。第一輪獨立審�
 
 ## 12. 里程碑與追蹤
 
-下表決策省略 OBJ-，驗收省略 AC-009A-。測試組名對應 packages/domain-model/tests/object.test.ts 的 AC 編號。Implemented 指本分支的 009A 範圍，未宣稱已合併。PR CI 與獨立審查結果以 GitHub 實際紀錄為準。
+下表決策省略 OBJ-，驗收省略 AC-009A-。測試組名對應 packages/domain-model/tests/object.test.ts 的 AC 編號。009A 已完成獨立審查並合併。PR CI 與獨立審查結果以 GitHub 實際紀錄為準。
 
 | 決策 | 009A 實作或後續責任 | 驗收 | 測試或證據 | 狀態 |
 |---|---|---|---|---|
@@ -165,13 +166,13 @@ TBD-01 A、TBD-02 A 均在 PR #12 建立前由人工確認。第一輪獨立審�
 | D10-4～5、D11-1～3 | common-fields，預設狀態、鎖定改名、顯示及解鎖 | 07、11 | AC07、11 | Implemented（僅共同欄位） |
 | D13-A1～4、D14-A1～3 | common-fields，Factory、專用更新、凍結與 No-op | 07～11 | AC07～11，含 D19-A8 | Implemented |
 | D17-A1～3、D18-A1 | 集合逐項驗證後查重及例外分類 | 12～16 | AC12～16、各組非法輸入 | Implemented |
-| D19-A1～7、D20-A1～2 | 公開入口、範圍、文件、型別與回歸 | 17～24 | AC01、tests/consumer.mts、tests/packages.test.ts、npm run verify、Git diff | Implemented（分支） |
+| D19-A1～7、D20-A1～2 | 公開入口、範圍、文件、型別與回歸 | 17～24 | AC01、tests/consumer.mts、tests/packages.test.ts、npm run verify、Git diff | Implemented（已合併） |
 | D19-A8 | 合法外部凍結資料、來源先於 No-op | 09、10 | R1-AC01、05，AC09～11 | Implemented |
 | D19-A9 | 整批名稱驗證 | 05、16 | R1-AC02，AC05 | Implemented |
 | D19-A10 | 可列舉性與來源拒絕 | 08～10、16 | R1-AC03～06，OBJ-D19-A10 測試 | Implemented |
-| D11、D14、D19-A8～10、D20 | 鎖定與不可變更新、文件、範圍及 PR | 09～11、24、18～23、25 | R1-AC07～10，AC09～11、§10.1、verify、PR #12 | 待第二輪獨立審查 |
-| D20-A2 | PR CI、人工審查 | 25 | 本分支 PR Checks | 待外部驗收 |
-| D01～04、D09-6～10、D13～14 | B/C 正式 Entity、持有 Shape、Pin 編輯 | 後續 | 未實作 | Confirmed/Pending |
+| D11、D14、D19-A8～10、D20 | 鎖定與不可變更新、文件、範圍及 PR | 09～11、24、18～23、25 | R1-AC07～10，AC09～11、§10.1、verify、PR #12 | 已通過並合併 |
+| D20-A2 | PR CI、人工審查 | 25 | PR #12、CI 52444605034 | 已通過並合併 |
+| D01～04、D09-6～10、D13～14 | C 的 Land Entity、圖層與 Pin 編輯（標準物件見 §15） | 後續 | 未實作 | Confirmed/Pending |
 | D05、D06、D09-5/13/14/15 修訂、D10～11 | C/D 圖層、定位、父子及世界幾何鎖定；無獨立 Layer Name | 後續 | 未實作 | Confirmed/Pending |
 | D08、D17 | E/F 引用及整合 | 後續 | 未實作 | Confirmed/Pending |
 | D12、D15、D16、D13～20 剩餘 | 後續對應任務 | 待確認 | 未實作 | TBD |
@@ -189,3 +190,171 @@ Numerical Robustness Validation 必須在 Constraint Engine 正式開發前完�
 0.1.0：TASK-009A 人工審查版，記錄已確認決策及後續待決事項；取代交接檔中的舊命名、Layer Name、Pin Name 與整體凍結流程提案。本版另納入兩項 A 方案確認、009A 分支實作與驗收對照。
 
 0.1.0（PR #12 第一輪修正）：補登既有 OBJ-D19-A8、A9，新增 OBJ-D19-A10 B 與 R1-AC01～10 驗收對照，保留 AC-009A-01～25。
+
+0.2.0（2026-12-29）：保留 009A 歷史，新增 §15 標準物件、31 項決策及 43 項驗收。
+
+## 15. TASK-009B Standard Object
+
+### 15.1 範圍與責任
+
+domain-model 定義唯讀 Outline、Lead、Board。每個實例只有 kind、common（ObjectCommonFields）、placedShape，Lead 另有必備 pinNumber 字串。無頂層 ID、Name、旗標別名或 Pin Name。StandardObjectByKind 以唯讀 outline、lead、board 映射三型別，StandardObjectKind 是其鍵，StandardObject 是其值的判別聯合。ObjectKind 仍含 land，StandardObject 不含。三種物件各支援 §2 的四種 Shape。
+
+### 15.2 公開型別與操作契約
+
+geometry-core 的 assertPlacedShape(value: unknown): asserts value is PlacedShape 直接檢查原私有 WeakSet，不重建、不求世界包圍盒。application-core 僅匯出下列 11 個函式及兩種輸入型別，不轉匯出正式 Entity。StandardObjectInput 延伸 ObjectCommonFieldsInput，增加 readonly placedShape: PlacedShape。LeadInput 再增加 readonly pinNumber?: string | undefined。
+
+下表 T extends StandardObject，更新結果 K 為 StandardObjectByKind[T['kind']]，保留單一種類或聯合，不承諾保留外加欄位或更窄的型別。Point2D、Shape、DecimalValue、ResizeAnchor 沿用原型別。
+
+| 函式 | 參數（依序） | 結果 |
+|---|---|---|
+| createOutline | StandardObjectInput | Outline |
+| createLead | LeadInput | Lead |
+| createBoard | StandardObjectInput | Board |
+| assertStandardObject | value: unknown | asserts value is StandardObject |
+| renameObject | T, string | K |
+| setObjectVisible | T, boolean | K |
+| setObjectLocked | T, boolean | K |
+| setLeadPinNumber | Lead, string | Lead |
+| setObjectPosition | T, Point2D | K |
+| setObjectRotation | T, DecimalValue | K |
+| resizeObject | T, Shape['parameters'], anchor?: ResizeAnchor | K |
+
+### 15.3 Factory 與嚴格輸入
+
+扁平輸入必填 id、name、placedShape，不自動產生 ID 或名稱。可選 visible、locked，僅 Lead 可選 pinNumber。只有省略或自有 undefined 使用 true、false、空字串預設。拒絕 null、必填 undefined 及禁止欄位（含 kind、common、非 Lead 的 pinNumber），即使禁止欄位值為 undefined。重用 createObjectCommonFields、validatePinNumber 及 §3～5 的正規化與驗證。名稱與腳號獨立，保留大小寫和前導零。
+
+Factory、Position、Parameters、Anchor 均只接受非 null 非陣列物件。明列欄位必須為可列舉自有資料屬性，拒絕多餘自有字串或 Symbol、存取器、缺必要欄及繼承正式欄位（含可選欄）。允許合規 class 實例和無原型物件。只用 descriptor.value 建立受控淺快照，不執行存取器、不再讀原輸入、不修改或凍結呼叫端資料。保留 PlacedShape、DecimalValue 實例，不以展開、序列化或斷言重建來源。本契約不保證抵禦任意惡意 Proxy。
+
+### 15.4 來源、不可變性與授權
+
+application-core 只在成功建立或實質更新後將凍結 Entity 加入獨立私有 WeakSet。兩種 assertion 都拒絕原始值、外部組合、複製、凍結仿造、型別斷言仿造與 JSON 還原。Common Fields 的外部結構例外不延伸至 Entity。子資料均不可變。同 ID 或同腳號候選可並存，無全域 ID 或腳號登記。來源合法不授權提交、取代或以新候選解除舊物件鎖定。集合唯一性與狀態轉移另驗。
+
+### 15.5 Update、Locked、No-op
+
+先驗 Entity，再驗操作輸入。Lead 專用操作另驗 kind。共同欄位重用 §10.1。幾何結構快照後先執行 geometry-core 候選，再檢查 Locked，最後判定 No-op。鎖定時改名、改腳號、移位、旋轉和改尺寸即使同值也拒絕。可讀取、計算、切換 Visible、設定或解除自身 Locked。Visible 不影響幾何、腳號及來源。
+
+- withPosition 使用絕對世界位置，恰含 kind='point'、x、y。withRotation 使用絕對 degree，正規化至 [0,360)。不自行轉換或捨入。
+- resizeShape 依目前 Shape 接受完整參數。Rectangle、Oblong 為 width/height，Circle 為 radius，DShape 為 width/height/direction。類型、Oblong 長軸及 DShape 局部方向不可改。沿用原局部補償與數值防護。Anchor 只允許 x（left/center/right）、y（bottom/center/top）。省略或 undefined 的整體或個別軸預設置中。
+- 精確比較共同值、腳號及候選的 X/Y、正規化 Rotation、Shape kind、所有尺寸及方向。使用 DecimalValue.equals，不用 Number、容差、外觀或包圍盒代替。0 到 ±360 同值，圓形 0 到 90 仍修改。
+- TypeError 用於來源、型別、結構、字串或非 Lead 專用操作錯誤。RangeError 用於鎖定、方向、範圍及數值限制。下層例外原樣傳遞，失敗不登記 Entity、不假裝 No-op、不修改原資料。
+- 禁止通用 Patch、替換 Shape/PlacedShape、任意重建、公開登記或改 ID/kind。修改保留 ID、kind、未修改欄位與原來源資格。
+
+| 操作 | Entity | common | placedShape |
+|---|---|---|---|
+| 改名、顯示、鎖定 | 新 | 新 | 原 |
+| 腳號 | 新 | 原 | 原 |
+| 位置、角度、尺寸 | 新 | 原 | 新 |
+| 合法 No-op | 原 | 原 | 原 |
+
+### 15.6 Workspace 與驗證
+
+@cp-web/application-core 0.1.0 是私有 ESM，僅公開 ./src/index.ts。僅依賴 shared、domain-model、geometry-core 的 0.1.0 公開入口。沿用核心 strict、無 DOM、erasableSyntaxOnly、verbatimModuleSyntax。禁止反向、循環、私有路徑、跨界 traversal、動態載入及 UI/Renderer 依賴。根 typecheck:test、lint、Vitest、build、verify 與既有 CI 涵蓋此套件。
+
+### 15.7 測試矩陣
+
+下表代碼同時供 §15.8、§15.9 查核。檔案相對於 packages/，根目錄另標。PR 證據為任務分支 feat/task-009b-standard-object 的 Files changed 與該 Head 的 CI Checks，實際結果以 GitHub 為準。
+
+| 代碼 | 實作位置 | 測試證據 |
+|---|---|---|
+| F | domain-model/src/index.ts、application-core/src/index.ts 的 prepare 與三 Factory | application-core/tests/entity.test.ts 的 AC01–04,07,09 十二組、AC03–05 預設與型別 |
+| S | application-core/src/snapshot.ts | entity.test.ts AC05,23，描述符、讀取陷阱、繼承及非法鍵 |
+| P | geometry-core/src/placement.ts、application-core/src/index.ts 的 register 與 assertions | entity.test.ts AC06,08,25，仿造及來源優先 |
+| U | application-core/src/index.ts 的 changeCommon、setLeadPinNumber、changeGeometry | entity.test.ts AC10–16、AC10–13,25–29，七操作、共享及鎖定 |
+| G | 同檔 setObjectPosition、setObjectRotation、resizeObject、sameShape | entity.test.ts AC17–19,22、AC19–20,27，獨立座標 (9,22)、直接幾何比較、方向 |
+| E | 同檔 changeGeometry、geometry-core/src/placement.ts | entity.test.ts AC24,27,29–31，大座標精度例外與原實例 |
+| T | domain-model、application-core 公開入口 | application-core/tests/types.test.ts 的 AC01,21,34–36 與 checkTypes，由 tsc 驗證 |
+| W | manifest、tsconfig、根 ESLint 與 lockfile | 根 tests/packages.test.ts、tests/consumer.mts，依賴、Node 24、Vite 及 25.4 |
+| V | 根 scripts 與變更範圍 | npm run verify、基準 Git diff、PR Checks |
+| D | 本節、PRD §3.1/8、ARCHITECTURE §2/4～6/10～11、AGENTS | 文件差異及人工審查 |
+
+### 15.8 Acceptance Criteria
+
+分支本機驗證涵蓋 01～42，外部 CI 結果查 43。獨立審查與合併依 FLOW-009 另行進行。
+
+| ID | 驗收條件 | 證據 |
+|---|---|---|
+| AC-009B-01 | 正式 Outline / Lead / Board 判別聯合 | F,T |
+| AC-009B-02 | 三種 Object 各四種 Shape | F |
+| AC-009B-03 | Common Fields 與預設值 | F |
+| AC-009B-04 | Lead 專屬 Pin Number | F,U |
+| AC-009B-05 | 嚴格 Factory Input 與 Descriptor Snapshot | F,S |
+| AC-009B-06 | 合法 PlacedShape 來源 | P,F |
+| AC-009B-07 | Entity Freeze 與子資料共用 | F,U |
+| AC-009B-08 | Entity 私有登記與公開 Assertion | P |
+| AC-009B-09 | 無全域 ID Registry | F,P |
+| AC-009B-10 | Rename 與 Locked | U |
+| AC-009B-11 | Visible 不受 Locked 限制 | U |
+| AC-009B-12 | Locked 設定與解除 | U |
+| AC-009B-13 | Lead Pin 更新 | U |
+| AC-009B-14 | 保留 ID、Kind、未修改欄位 | U |
+| AC-009B-15 | Structural Sharing 矩陣 | U |
+| AC-009B-16 | 合法 No-op 原 Entity | U,G |
+| AC-009B-17 | 絕對 Position | G |
+| AC-009B-18 | 絕對 Rotation 與正規化 | G |
+| AC-009B-19 | 完整 Parameters 與 Anchor Resize | G,S |
+| AC-009B-20 | 禁止 Shape Type、Oblong 方向、DShape Direction 修改 | G |
+| AC-009B-21 | 無公開 PlacedShape 替換 | T |
+| AC-009B-22 | Decimal 正式資料 No-op | G |
+| AC-009B-23 | 嚴格幾何輸入及 Snapshot | S,G |
+| AC-009B-24 | 保留數值安全防護 | E |
+| AC-009B-25 | Update 先驗來源 | P |
+| AC-009B-26 | 一般驗證順序 | U |
+| AC-009B-27 | 幾何候選優先於 Locked | E,G |
+| AC-009B-28 | Locked 不可 No-op 繞過 | U |
+| AC-009B-29 | TypeError / RangeError | U,S,E |
+| AC-009B-30 | 原始下層錯誤傳遞 | E |
+| AC-009B-31 | 失敗不修改或偽裝 No-op | E,P |
+| AC-009B-32 | application-core Workspace | W |
+| AC-009B-33 | 依賴方向合法 | W |
+| AC-009B-34 | 公開入口與私有邊界 | W,T |
+| AC-009B-35 | Kind Mapping 型別 | T |
+| AC-009B-36 | Runtime / 型別 / 整合測試 | F,T,W |
+| AC-009B-37 | 無第三方新增或升級 | W,V |
+| AC-009B-38 | 不修改幾何演算法及數值契約 | P,E,V |
+| AC-009B-39 | 不提前實作後續 | T,V |
+| AC-009B-40 | 既有回歸通過 | V |
+| AC-009B-41 | npm run verify 通過 | V |
+| AC-009B-42 | 文件一致 | D |
+| AC-009B-43 | PR CI 成功且可獨立審查 | V |
+
+### 15.9 決策追蹤
+
+全部由人工確認。AC 省略 AC-009B-，最後一欄對應 §15.7 的實作及測試，供 PR 逐項核對。
+
+| Decision ID | 選擇 | 契約 | AC | 實作與測試 |
+|---|---|---|---|---|
+| OBJ-D13-B1 | C | 型別與操作分離 | 01,33 | F,W |
+| OBJ-D13-B2 | B | assertPlacedShape | 06,38 | P,E |
+| OBJ-D13-B3 | B | Entity 正式來源 | 08,25 | P |
+| OBJ-D13-B4 | A | 最小 application-core | 32,39 | W,T |
+| OBJ-D13-B5 | B | Common Composition | 01,07 | F |
+| OBJ-D13-B6 | A | 扁平 Factory Input | 03,04 | F |
+| OBJ-D13-B7 | B | 嚴格 Descriptor | 05 | S |
+| OBJ-D14-B1 | B | 共用更新與 Lead 專屬更新 | 10–13 | U |
+| OBJ-D14-B2 | B | Kind Mapping | 35 | T |
+| OBJ-D14-B3 | B | Structural Sharing | 14,15 | U |
+| OBJ-D14-B4 | B | 集合唯一性分離 | 09 | F |
+| OBJ-D14-B5 | A | 一般驗證順序 | 25,26,28 | P,U |
+| OBJ-D14-B6 | A | 絕對 Position / Rotation | 17,18 | G |
+| OBJ-D14-B7 | A | 完整 Parameters / Anchor | 19,20 | G,S |
+| OBJ-D14-B8 | C | 禁止替換 PlacedShape | 21 | T |
+| OBJ-D14-B9 | B | Application No-op | 16,22 | U,G |
+| OBJ-D14-B10 | A | 幾何候選優先於 Locked | 27,28 | E,U |
+| OBJ-D11-B1 | B | 候選與授權分離 | 09,31,39 | F,E,V |
+| OBJ-D13-B8 | B | assertStandardObject | 08,25 | P |
+| OBJ-D14-B11 | B | 結構與數值驗證分工 | 23,24 | S,E |
+| OBJ-D18-B1 | A | 既有例外分類 | 29 | U,E |
+| OBJ-D18-B2 | A | 原始錯誤傳遞 | 30,31 | E |
+| OBJ-D19-B1 | B | 11 API / Kind Mapping | 01,10–23,35 | T,U,G |
+| OBJ-D19-B2 | A | Workspace | 32,33,37 | W,V |
+| OBJ-D19-B3 | B | 單一公開入口 | 34 | W,T |
+| OBJ-D19-B4 | B | 完整測試 | 36,40,41 | F,T,W,V |
+| OBJ-D20-B1 | A | 文件 0.2.0 | 42 | D |
+| OBJ-D20-B2 | A | 43 AC | 01–43 | D,V |
+| OBJ-D19-B5 | B | 正式型別與 Input 分離 | 01,33,34,35 | F,T,W |
+| OBJ-D13-B9 | B | Descriptor Snapshot | 05,06,23,31 | S,P,E |
+| OBJ-D13-B10 | B | 拒絕繼承正式欄位 | 03,05,23,29 | F,S |
+
+### 15.10 延後範圍
+
+009B 的終點是單一合法候選。009C～F、Footprint 集合、Land/Padstack、階層、引用、父子旗標、交易、Command、Undo/Redo、Dimension、Constraint、UI、Renderer、檔案與 §13 延伸功能均未實作。保留 §13 TBD 與 Numerical Robustness Validation 前置里程碑。

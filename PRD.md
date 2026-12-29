@@ -1,6 +1,6 @@
 # CP Web — Product Requirements Document (PRD)
 
-- 文件版本：0.7.0
+- 文件版本：0.8.0
 - 更新日期：2026-12-29
 - 狀態：Draft / 初步需求輪廓（已納入 Demo_1 介面參考與 Object Model 確認規格）
 - 建立日期：2026-12-24
@@ -63,7 +63,7 @@
 
 每個 Object 代表一個業務實體。Outline、Lead、Board 各持有一個 PlacedShape，Land 則由 1～8 個 Padstack Layer 組成。四種 Object 都支援 Rectangle、Circle、Oblong、DShape，Land 以圖層為單位。建立後不得變更 Object Type、Shape Type、Oblong 長軸或 DShape 局部方向。
 
-以下業務規格已確認。TASK-009A 分支只實作識別、字串規則、共同欄位及基礎集合驗證，正式 Entity 與整合功能待後續子任務。
+以下業務規格已確認。TASK-009A 識別與共同欄位已合併（PR #12）。TASK-009B 分支已實作三種標準物件候選，Land 及集合整合待後續子任務。
 
 #### 3.1.2 Object 類型
 
@@ -85,7 +85,11 @@ Padstack 類型為 Top、Bottom、Soldermask_Top、Soldermask_Bottom、Pastemask
 | Oblong | 2 條直線 + 2 個 Arc |
 | DShape | 3 條直線 + 1 個 Arc |
 
-#### 3.1.4 初步需求
+#### 3.1.4 正式物件需求
+
+- Outline、Lead、Board 透過專用操作改名、切換顯示與鎖定、設定絕對世界位置與角度、依完整參數及局部固定邊界改尺寸。僅 Lead 可使用標準物件的 Pin Number 操作。ID 與類型固定。
+- 鎖定後僅能讀取、計算、切換顯示或設定自身鎖定。受保護操作即使值相同仍拒絕。合法且正式值完全相同才沿用原物件，圓形旋轉仍依正式角度判定。失敗保留原資料。候選不授予交易提交權限。詳細契約見 [Object Model §15](OBJECT_MODEL_SPEC.md#15-task-009b-standard-object)。
+
 
 - Object ID 與 Layer ID 均為 UUID v4，正式值採小寫，在同一 Footprint 內分別唯一。Component Reference 以 Object ID、必要時的 Layer ID 及 Component Key 定位，不能依名稱、類型或索引識別。
 - Object Name 只供顯示，允許重名。預設以 Shape Type 加底線和同 Object Type 內最小可用正整數命名，Land 取主層 Shape Type。
@@ -101,11 +105,11 @@ Padstack 類型為 Top、Bottom、Soldermask_Top、Soldermask_Bottom、Pastemask
 
 依 [SHP-D01～25](NUMERICAL_SPEC.md)，已實作四種標準 Shape。Rectangle 以寬高定義，Circle 只保存半徑，Oblong 由不相等的寬高決定長軸，DShape 另保存上、下、左、右其中一個局部半圓方向。Oblong 長軸與 DShape 方向在建立後鎖定。修改尺寸時從參數重建完整輪廓，保持局部語意鍵、類型及精確封閉。
 
-PlacedShape 另存位置與旋轉。改尺寸預設固定中心，也可分別固定局部包圍盒的左右及上下邊界。DShape 可由中心和包圍盒角落兩點建立，主要位移軸決定方向，同幅時優先 X 軸。以上為純資料及幾何能力。互動繪製、Object 持有方式與尺寸修改交易仍待實作。
+PlacedShape 另存位置與旋轉。改尺寸預設固定中心，也可分別固定局部包圍盒的左右及上下邊界。DShape 可由中心和包圍盒角落兩點建立，主要位移軸決定方向，同幅時優先 X 軸。以上為純資料及幾何能力。標準物件已持有單一 PlacedShape，互動繪製與尺寸修改交易仍待實作。
 
 #### 3.1.5 待確認
 
-- Object 是否允許包含多個封閉或非封閉輪廓。
+- 未來自由輪廓是否支援多個封閉或非封閉輪廓。
 - Object 間是否允許父子階層及群組。
 
 ### 3.2 Dimension
@@ -547,6 +551,8 @@ cp-web/
 
 ## 8. 建議開發階段
 
+009A 識別與共同欄位已合併 → 009B Standard Object 分支已實作 → 009C Land/Padstack → 009D Land Geometry/Transform → 009E Component Reference → 009F 集合整合與回歸。C～F 延後。Constraint Engine 正式開發前須完成 Numerical Robustness Validation。P40 相對誤差與旋轉相消判準是暫時防護，產品容差待確認。
+
 以下為建議順序，不代表已確認時程。
 
 ### Phase 0 — 技術驗證（PoC）
@@ -672,3 +678,4 @@ cp-web/
 | 0.5.0 | 2026-12-28 | TASK-007 確認基礎幾何與正式 Component 表示。 |
 | 0.6.0 | 2026-12-28 | TASK-008 確認標準 Shape、定位、方向及尺寸修改。 |
 | 0.7.0 | 2026-12-29 | 同步 TASK-009 已確認 Object Model 規格及 009A 分支範圍。完整 Entity 待後續實作。 |
+| 0.8.0 | 2026-12-29 | 009A 合併，009B 標準物件、鎖定、專用操作及候選邊界。 |

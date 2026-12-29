@@ -70,3 +70,9 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 ## 待確認事項
 
 P40 適用值域、各類容差、其餘 Undo / Redo 範圍與歷史管理、匯入匯出格式及 SPEC 解析規則等，見 `PRD.md` 第 10 節。遇到未定需求或架構決策，應列出問題並請人工確認，不得自行定案。
+
+## TASK-009B Standard Object
+
+- 正式 Entity 型別歸 domain-model。application-core 只可透過公開入口使用 shared、domain-model、geometry-core，負責扁平 Factory Input、Factory 與專用更新。新增 Workspace 同步 manifest、lockfile、typecheck:test、ESLint、架構測試與 Node/Vite consumer。
+- geometry-core 私有登記 PlacedShape，application-core 私有登記 Entity。僅用公開 assertion 驗來源，禁止複製、斷言偽造、任意 Patch 或替換 PlacedShape。
+- 結構輸入只從可列舉自有資料描述符取快照，不重讀原值。拒絕繼承正式欄位（含可選欄位）、存取器與額外鍵。先驗來源與輸入，幾何候選先於 Locked，Locked 先於精確 No-op。候選合法不授予集合替換或交易權限。詳見 OBJECT_MODEL_SPEC.md §15。

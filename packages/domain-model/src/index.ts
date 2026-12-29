@@ -1,4 +1,5 @@
-import type { Shape } from './shape.ts'
+import type { ObjectCommonFields } from './object/common-fields.ts'
+import type { Shape, PlacedShape } from './shape.ts'
 import { nextName } from './object/names.ts'
 import { decimal, isDecimalValue, validateDecimalPlaces, type DecimalValue } from '@cp-web/shared'
 
@@ -137,3 +138,23 @@ export function generateDefaultObjectName(shapeType: Shape['kind'], existingName
   if (typeof shapeType !== 'string' || !Object.hasOwn(prefixes, shapeType)) throw new TypeError('Invalid shape kind')
   return nextName(prefixes[shapeType] + '_', existingNames)
 }
+
+interface StandardFields {
+  readonly common: ObjectCommonFields
+  readonly placedShape: PlacedShape
+}
+
+export interface Outline extends StandardFields { readonly kind: 'outline' }
+export interface Board extends StandardFields { readonly kind: 'board' }
+export interface Lead extends StandardFields {
+  readonly kind: 'lead'
+  readonly pinNumber: string
+}
+
+export interface StandardObjectByKind {
+  readonly outline: Outline
+  readonly lead: Lead
+  readonly board: Board
+}
+export type StandardObjectKind = keyof StandardObjectByKind
+export type StandardObject = StandardObjectByKind[StandardObjectKind]

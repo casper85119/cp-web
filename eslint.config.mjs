@@ -11,6 +11,7 @@ export default defineConfig([
     shared: 'decimal\\.js',
     'domain-model': '@cp-web/shared',
     'geometry-core': '@cp-web/(?:shared|domain-model)',
+    'application-core': '@cp-web/(?:shared|domain-model|geometry-core)',
   }).map(([name, allowed]) => ({
     files: [`packages/${name}/src/**/*.{ts,mts}`],
     rules: {
