@@ -140,3 +140,4 @@ export function generateDefaultObjectName(shapeType: Shape['kind'], existingName
 
 export * from './standard-object.ts'
 export type { LayerType, PadstackLayer, Land, ObjectByKind, FootprintObject } from './land.ts'
+export * from './component-reference.ts'

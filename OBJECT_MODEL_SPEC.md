@@ -1,14 +1,15 @@
 # CP Web — Object Model Specification
 
-- 版本：0.4.0
+- 版本：0.5.0
 - 日期：2026-12-29
-- 狀態：業務決策已確認。TASK-009A 已獨立審查並人工合併（PR #12）。TASK-009B 已審查並合併（PR #13）。TASK-009C 已合併（PR #14）。TASK-009D 分支已實作，PR CI 以該提交 Checks 為準，待獨立審查與人工合併。
+- 狀態：業務決策已確認。TASK-009A 已獨立審查並人工合併（PR #12）。TASK-009B 已審查並合併（PR #13）。TASK-009C 已合併（PR #14）。TASK-009D 已合併（PR #15）。
+- TASK-009E Implementation Baseline：main `ef24c73017716b62aa6e0c391991d78a75613822`（PR #15），16 檔 279/279 通過。
 - TASK-009D Implementation Baseline：main `9fe876034f497dd744372c12e6b8c50e4affd820`（PR #14），15 檔 259 項通過。
 - TASK-009C Implementation Baseline：main `a6b42c668599ee663b2de074b9123303d64e49d2`（PR #13），13 檔 214 項通過。
 - TASK-009B Implementation Baseline：main `444e0df0dff4edf77e9c14700c938789922eb63d`，CI 52445293343、Deploy 52445293351 成功，11 檔 193 項。
 - TASK-009A Implementation Baseline：`7ba353c28bb5954deed34e5c84f6fbb613d5bce4`（PR #11）。
 - 009A 基準 CI：52256256000；Deploy：52256256051，前次核實均成功。這是基準紀錄，本次 PR 驗證另列。
-- 本次涵蓋 §17 Land Geometry / Transform。009E～F 後續規劃尚未實作。
+- 本次涵蓋 §18 Component Reference。TASK-009E Implemented on Branch / Pending Independent Review and Merge。TASK-009F Deferred。
 
 ## 1. 原則與流程
 
@@ -177,8 +178,9 @@ TBD-01 A、TBD-02 A 均在 PR #12 建立前由人工確認。第一輪獨立審�
 | D11、D14、D19-A8～10、D20 | 鎖定與不可變更新、文件、範圍及 PR | 09～11、24、18～23、25 | R1-AC07～10，AC09～11、§10.1、verify、PR #12 | 已通過並合併 |
 | D20-A2 | PR CI、人工審查 | 25 | PR #12、CI 52444605034 | 已通過並合併 |
 | D01～04、D09-6～10、D13～14 | C 的 Land Entity、圖層與 Pin 編輯（標準物件見 §15） | §16 | land.test.ts | 已合併 |
-| D05、D06、D09-5/13/14/15 修訂、D10～11 | D 定位與世界幾何鎖定（初始定位與父子旗標見 §16）；無獨立 Layer Name | §17 | land-geometry.test.ts | Implemented（分支） |
-| D08、D17 | E/F 引用及整合 | 後續 | 未實作 | Confirmed/Pending |
+| D05、D06、D09-5/13/14/15 修訂、D10～11 | D 定位與世界幾何鎖定（初始定位與父子旗標見 §16）；無獨立 Layer Name | §17 | land-geometry.test.ts | 已合併 |
+| D08、OBJ-D08-E1～E3 | E 單物件引用 | §18 | component-reference.test.ts | Implemented（分支） |
+| D17 | F 集合整合 | 後續 | 未實作 | Deferred |
 | D12、D15、D16、D13～20 剩餘 | 後續對應任務 | 待確認 | 未實作 | TBD |
 
 009A Identity & Common Properties → 009B Standard Object → 009C Land/Padstack → 009D Land Geometry/Transform → 009E Component Reference → 009F Integration/Regression。各自獨立 PR。後續跨功能案例：Drill 先建再改 Bottom 主層 ID 不變；八層全滿拒絕新增；Land (10,20) 旋轉 90°、偏移 (0.15,0) 得 (10,20.15)；主層中心 X=10 寬4→6 固定左側得 X=11，次層偏移0.5 得11.5（前提無鎖定阻礙）；鎖定次層世界幾何改變則整體拒絕；刪層重建舊引用失效；偽造 PlacedShape 拒絕。
@@ -200,6 +202,8 @@ Numerical Robustness Validation 必須在 Constraint Engine 正式開發前完�
 0.3.0（2026-12-29）：009B 已合併，新增 §16、六項產品決策、八項技術決策及 34 項驗收。
 
 0.4.0（2026-12-29）：009C 已合併，新增 §17、五項產品決策、九項技術決策及 42 項驗收。
+
+0.5.0（2026-12-29）：009D 合併，新增 §18、三項產品決策、八項技術決策、35 項驗收與 NRV-009D-01。
 
 ## 15. TASK-009B Standard Object
 
@@ -480,7 +484,7 @@ application-core 只在成功建立或實質更新後將凍結 Entity 加入獨�
 
 - Confirmed / Pending：新增 Layer 的 UI 預填見 §7，不提供預填 Helper，介面可於建立前修改，建立後 Shape、尺寸、旋轉不連動。
 - Implemented：§17 處理父子世界合成、輪廓與 Bounds、位置與旋轉更新、Resize、主層固定側邊補償及世界幾何鎖定。
-- Deferred：009E 引用與失效，009F 跨 Land Layer ID、Object ID、分組腳號唯一性與集合整合。重建須給新 ID，歷史重用防護尚未實作。未來還原須保存主層 ID，不得依順序推導。
+- 009E 引用與失效見 §18。Deferred：009F 跨 Land Layer ID、Object ID、分組腳號唯一性與集合整合。重建須給新 ID，歷史重用防護尚未實作。未來還原須保存主層 ID，不得依順序推導。
 - TBD：含鎖定子層的 Land 整體刪除、交易授權、歷史等見 §13。候選來源不授權正式提交。描述符快照不保證抵禦任意敵意 Proxy。保留 Numerical Robustness Validation 里程碑。
 
 ## 17. TASK-009D Land Geometry / Transform
@@ -606,7 +610,7 @@ Point 限 kind='point'、x、y。完整尺寸為 Rectangle / Oblong 的 width、
 
 ### 17.6 AC-009D 與測試追溯
 
-Confirmed / Implemented 限任務分支。第一輪審查基準的 npm ci 與 npm run verify 通過，16 檔 275 項（保留基準 259 項）。下表 G 為 geometry-core/src/placement.ts，L 為 application-core/src/land-geometry.ts，I 為 application-core/src/geometry-input.ts。D 開頭的案例見 application-core/tests/land-geometry.test.ts。以 feat/task-009d-land-geometry → main 的 PR Files changed、Head Checks 及獨立審查為外部證據。42 待外部驗收。
+PR #15 已合併。第一輪審查基準的 npm ci 與 npm run verify 通過，16 檔 275 項（保留基準 259 項）。下表 G 為 geometry-core/src/placement.ts，L 為 application-core/src/land-geometry.ts，I 為 application-core/src/geometry-input.ts。D 開頭的案例見 application-core/tests/land-geometry.test.ts。以 feat/task-009d-land-geometry → main 的 PR Files changed、Head Checks 及獨立審查為外部證據。42 外部追溯見 PR #15。
 
 | AC | 條件 | 實作 | 測試或靜態證據 |
 |---|---|---|---|
@@ -651,17 +655,17 @@ Confirmed / Implemented 限任務分支。第一輪審查基準的 npm ci 與 np
 | AC-009D-39 | 模組拆分、公開入口、無新依賴，Node / Vite Consumer 通過 | 兩套件 standard-object.ts | tests/packages.test.ts、tests/consumer.mts、manifest diff |
 | AC-009D-40 | UI、整體 Resize、交易等延後，不新增產品容差 | §17.7 | 公開面與基準 diff |
 | AC-009D-41 | npm ci、npm run verify、git diff --check，259 項基準測試通過 | 任務分支 | npm ci、verify、git diff --check |
-| AC-009D-42 | 文件版本、決策追溯、PR CI 與獨立審查流程 | 四份文件 | PR Checks、獨立審查及人工合併待確認 |
+| AC-009D-42 | 文件版本、決策追溯、PR CI 與獨立審查流程 | 四份文件 | PR #15 已合併、CI #27 |
 
 ### 17.7 交付邊界
 
 - Confirmed / Pending：未來 Layer Property Editor 採局部座標，UI 與預填延後。
-- Deferred：009E 引用、009F 集合整合、交易、歷史、Constraint、Renderer 與檔案。Land 不提供整體 Resize。
+- 009E 引用見 §18。Deferred：009F 集合整合、交易、歷史、Constraint、Renderer 與檔案。Land 不提供整體 Resize。
 - TBD：正式產品容差、尺寸適用範圍及 §13 未決事項。
 
 ### 17.8 TASK-009D Round 1 Review（PR #15）
 
-審查基準 `73e679833d48be7a665056600eca7f983b53977d`，CI #25 通過，16 檔 275 項。第一輪獨立審查要求修改。保留 0.4.0 及原 42 項驗收，後續 CI 以 PR Head Checks 為準，待第二輪獨立審查與人工合併。
+審查基準 `73e679833d48be7a665056600eca7f983b53977d`，CI #25 通過，16 檔 275 項。第一輪獨立審查要求修改。保留 0.4.0 及原 42 項驗收，修正後 CI #26 通過，PR #15 已合併，基準 279/279 通過。
 
 - FINDING-009D-01（P2）：原本直接定位只驗候選中心。D-N06 在父 X=1e39、父角 30°、次層 X=1e25 增加 0.01 時，新舊中心各自可合成，但世界位移從預期 (0.005√3, 0.005) 變成 (0, 0.005)。依 TD-D05，直接定位也須檢查世界位移。
 - geometry-core/src/placement.ts 新增公開 assertLocalPositionMove(parent: Transform2D, before: Transform2D, after: Transform2D): void。逐軸用 requireSum 驗證舊座標加局部差值精確等於新座標，再合成新舊中心。局部位置差在父座標系，僅依父角旋轉。checkMove 沿用 §17.4 的軸向精確加法、P40 相對誤差平方與雙軸相消限制，相消尺度取自位移向量。局部差值不可精確回復、舊中心無法安全投影或世界位移失真時，在鎖定與 No-op 前拋出 RangeError。Factory、Standard Object 及 Resize 行為不變。
@@ -669,3 +673,96 @@ Confirmed / Implemented 限任務分支。第一輪審查基準的 npm ci 與 np
 - FINDING-009D-02（P3）：ARCHITECTURE.md 0.9.0 Draft 的需求基準已對齊 PRD.md 0.10.0。
 
 補充驗收依 application-core/tests/land-geometry.test.ts 追溯。R1-AC-01 使用 D-N06 的兩個獨立 Factory 快照證明投影遺失，再驗直接定位及 Resize 均拒絕。R1-AC-02～03 使用 R1 cardinal and general。R1-AC-04～05 使用 R1 cancellation 驗單軸與雙軸正反例。R1-AC-06～07 使用 D-N06、D-N09、D30–32、D36 和 R1 rotations 驗證失敗保留、鎖定及順序。R1-AC-08～10 對照原測試、四個 R1 新測試、本節、架構基準、完整 verify、差異檢查及 PR Checks。
+
+## 18. TASK-009E Component Reference
+
+- TASK-009E Implementation Baseline：main `ef24c73017716b62aa6e0c391991d78a75613822`（PR #15），16 檔 279/279 通過。
+- 基準 CI #27（52472051786）、Deploy #17（52472051956）成功。009E 的 PR 證據另見 feat/task-009e-component-reference → main 的 Files changed 和 Head Checks。Implemented on Branch / Pending Independent Review and Merge。
+
+### 18.1 User Decisions
+
+| 決策 | 契約 | 實作與驗收 |
+|---|---|---|
+| OBJ-D08-E1 A | 失效只報原因，不搜尋、建議、重連或修復目標。 | A，10～14、27～29 |
+| OBJ-D08-E2 D | 新 ID 不繼承引用。複製、貼上、Dimension 複製及 ID Mapping 政策延後。 | A，27～29 |
+| OBJ-D08-E3 B | 身分與世界數值錯誤分離。局部有效時世界投影仍可能失敗，原錯誤直接傳出。 | A，30～31 |
+
+### 18.2 Technical Decisions 與公開契約
+
+D 為 packages/domain-model/src/component-reference.ts，A 為 packages/application-core/src/component-reference.ts。僅透過各套件 index.ts 公開。
+
+| 決策 | 設計與責任 | AC-009E |
+|---|---|---|
+| TD-E01 | D 定義身分，A 解析指定物件。沿用 geometry-core 公開入口，無新增依賴、工作區或共用框架。 | 01、33 |
+| TD-E02 | D 的 StandardComponentReference 為 readonly { kind: 'standard', objectId: ObjectId, componentKey: ShapeComponentKey }，LandComponentReference 為 readonly { kind: 'land', objectId: ObjectId, layerId: PadstackLayerId, componentKey: ShapeComponentKey }。ComponentReference 是兩者聯合。 | 01～02、08 |
+| TD-E03 | D 的 createComponentReference(input: unknown): ComponentReference 建立新凍結資料。equalComponentReferences(a: ComponentReference, b: ComponentReference): boolean 先完整驗證雙方，再比類別、正規化 ID 與 Key。 | 02～08 |
+| TD-E04 | A 的 resolveLocalComponent 及 resolveWorldComponent 均接收 (object: FootprintObject, reference: ComponentReference)，回傳 ComponentReferenceResolution。固定失效順序如下。 | 09～14 |
+| TD-E05 | A 先做局部查找，再按需投影完整世界輪廓。局部元件共用正式實例。 | 15～21、30～31 |
+| TD-E06 | A 每次唯讀解析指定正式快照，不改寫物件或引用，無交易授權。 | 22～29、32 |
+| TD-E07 | 兩套件 component-reference.test.ts，另有 types.test.ts、tests/consumer.mts 及 packages.test.ts 驗公開面與回歸。 | 01～34 |
+| TD-E08 | 同步本節、PRD、ARCHITECTURE、AGENTS，保留 NUMERICAL_SPEC 0.4.1 及 NRV 追蹤。 | 35 |
+
+引用為可序列化的身分資料。無 Reference ID、Shape ID、名稱、腳號、圖層類型、索引、實例、來源登記或座標快取。建立時不查目標存在性。合法外部 Record 無須預先凍結。所有消費入口重新建立正規快照。僅讀精確自有可列舉資料描述符，不執行存取器，不回讀或修改外部輸入。拒絕 null、陣列、基本值、缺欄、額外鍵（含 Symbol）、不可列舉或繼承的正式欄位。Standard 禁止任何 layerId，包含 undefined 或繼承值。不承諾完整隔離惡意 Proxy。
+
+ID 重用 createObjectId / createPadstackLayerId 的 UUID v4 驗證與小寫正規化。kind 和 Key 嚴格區分大小寫，不裁切或轉型。Circle 使用 arc，其餘使用 bottom、right、top、left。Rectangle 全為直線，Oblong 長軸兩端及 DShape 指定方向為弧。旋轉不改局部 Key。
+
+先 assertFootprintObject，再驗引用。非法來源或輸入拋 TypeError。合法資料依序檢查下表，第一個不符即回傳凍結的 { status: 'invalid', reason }。ComponentReferenceFailureReason 為下列四個字串的聯合。成功回傳凍結的 { status: 'resolved', component: ShapeComponent }。ComponentReferenceResolution 為兩種 readonly 結果的判別聯合。
+
+| 檢查 | reason |
+|---|---|
+| 指定快照 Object ID 不同，不推論整個 Footprint | object-id-mismatch |
+| Standard / Land 類別不同 | object-kind-mismatch |
+| Land 找不到指定 Layer ID | layer-not-found |
+| 目標局部 Shape 缺少 Key | component-not-found |
+
+Land 依 ID 查找後 assertPadstackLayer。兩類皆 assertPlacedShape，再用 localComponents 依 Key 查找。局部解析及身分失效均不投影。世界解析成功前須由 worldComponents 或 getPadstackLayerWorldComponents 轉換整個輪廓，再按 Key 取回。其他元件退化也可能導致世界解析失敗。原始 TypeError / RangeError 不包裝、不轉失效，不以局部或部分幾何替代。一般角度世界輪廓仍不保證精確封閉。
+
+改名、腳號、Visible、Locked、合法定位旋轉與 Resize、改層類型及排序均保留引用。隱藏或鎖定可建立及查詢。主層依 primaryLayerId 識別。刪除次層後，新快照失效，舊快照仍可解析。不同 ID 即使幾何相同也不匹配。
+
+### 18.3 Acceptance Criteria
+
+測試前綴 E 對應上述 D 或 A 套件的 tests/component-reference.test.ts。下表列出驗收與證據，外部審查狀態依 PR 記錄。
+
+| AC | 條件 | 證據 |
+|---|---|---|
+| AC-009E-01 | readonly 判別聯合與 layerId 限制 | A E01、immutable 型別負例 |
+| AC-009E-02 | 外部 Record 轉凍結快照，輸入不變 | D E02 |
+| AC-009E-03 | UUID 正規化及格式、版本、Variant、空白拒絕 | D E02～04、E07 |
+| AC-009E-04 | Kind / Key 嚴格字串及大小寫 | D E04 |
+| AC-009E-05 | 缺欄、額外鍵、Symbol、不可列舉、存取器與繼承拒絕，Getter 不執行 | D E05 |
+| AC-009E-06 | null、陣列、基本值及 Standard layerId 即使 undefined 亦拒絕 | D E06 |
+| AC-009E-07 | 比較全部身分欄位、大小寫 UUID、實例及非法輸入 | D E07 |
+| AC-009E-08 | Factory 不查目標或全域登記 | D E08 |
+| AC-009E-09 | 正式來源拒絕展開、JSON 與凍結仿造 | A E09 |
+| AC-009E-10 | Object ID 不符 | A E10–14 |
+| AC-009E-11 | Object 類別不符 | A E10–14 |
+| AC-009E-12 | 找不到 Layer，不用索引或類型替代 | A E10–14、E28 |
+| AC-009E-13 | 找不到 Key，含 Circle right | A E10–14 |
+| AC-009E-14 | 診斷順序固定，非法輸入不被遮蔽 | A E09、E14 |
+| AC-009E-15 | 12 種 Standard × Shape 全部 Key | A E15 |
+| AC-009E-16 | 32 種 Layer Type × Shape 全部 Key | A E16 |
+| AC-009E-17 | Oblong 雙軸、DShape 四向及線弧類型 | A E17 |
+| AC-009E-18 | 局部共用及結果凍結 | A E18、resolved、checkPair |
+| AC-009E-19 | Standard 世界平移及旋轉已知座標 | A E19 |
+| AC-009E-20 | Land 父子合成已知線弧座標 | A E20 |
+| AC-009E-21 | 旋轉後仍使用局部方位 | A E21 |
+| AC-009E-22 | 改名、腳號、顯示、鎖定後引用有效 | A E22 |
+| AC-009E-23 | Standard 移動、旋轉及 Resize 讀最新幾何 | A E23 |
+| AC-009E-24 | Land 及 Layer 定位和旋轉後引用有效 | A E24 |
+| AC-009E-25 | 主次層固定邊界 Resize 後引用有效 | A E25 |
+| AC-009E-26 | 改類型及排序後依 ID 查找，含主層非首位 | A E26 |
+| AC-009E-27 | 刪層後新舊快照各自解析 | A E27 |
+| AC-009E-28 | 新 Layer ID 不自動重連 | A E28 |
+| AC-009E-29 | 相同幾何不同 Object ID 不匹配 | A E29 |
+| AC-009E-30 | 局部成功、世界合成原始 RangeError | A E30 |
+| AC-009E-31 | 失效不投影，完整輪廓失敗傳出 | A E31 兩案例 |
+| AC-009E-32 | 唯讀解析不改寫資料，無交易授權 | A E32、E30 |
+| AC-009E-33 | 公開入口與型別，私有邊界及依賴不變 | A E33、types.test.ts、根 consumer.mts 與 packages.test.ts |
+| AC-009E-34 | 既有 279 項及新增正反例、乾淨安裝、完整驗證與差異檢查 | npm ci、npm run verify、git diff --check |
+| AC-009E-35 | 文件、NRV、CI、獨立審查與人工合併 | 四份文件與 PR Checks，審查及合併 Pending |
+
+### 18.4 Deferred / TBD
+
+單一正式快照不保證是權威版本。相同 ID 的多份合法快照可並存。009F Deferred，跨物件查找、集合唯一性、歷史 ID 重用、正式提交、Feature Reference、拓樸重映射與交易延後。Copy/Paste 映射、Dimension 刪除政策待確認。
+
+NRV-009D-01：Constraint Engine 正式開發前須在 Numerical Robustness Validation 分別檢驗 Land Position、Land Rotation、Primary Resize 對次層世界中心實際位移的影響，並確認極端 Factory 快照的舊世界投影無效時如何修復資料。此追蹤不阻擋 009E。P40 相對誤差與旋轉相消判準僅為暫時防護，不作產品容差。
