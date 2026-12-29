@@ -16,6 +16,9 @@ test('AC01,21,34–36 public surface and kind mapping', () => {
     'createLand', 'createPadstackLayer', 'assertLand', 'assertFootprintObject', 'assertPadstackLayer',
     'setLandPinNumber', 'addPadstackLayer', 'removePadstackLayer', 'reorderPadstackLayers',
     'setPadstackLayerType', 'setPadstackLayerVisible', 'setPadstackLayerLocked',
+    'getPadstackLayerWorldTransform', 'getPadstackLayerWorldComponents', 'getPadstackLayerWorldBounds',
+    'getLandWorldBounds', 'setLandPosition', 'setLandRotation', 'setPadstackLayerLocalPosition',
+    'setPadstackLayerLocalRotation', 'resizePadstackLayer',
     'isPadstackLayerEffectivelyVisible', 'isPadstackLayerEffectivelyLocked'].sort())
   expectTypeOf<StandardObjectKind>().toEqualTypeOf<'lead' | 'board' | 'outline'>()
   expectTypeOf(a.createLead).parameter(0).toEqualTypeOf<a.LeadInput>()

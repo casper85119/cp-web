@@ -1,5 +1,4 @@
-import type { ObjectCommonFields } from './object/common-fields.ts'
-import type { Shape, PlacedShape } from './shape.ts'
+import type { Shape } from './shape.ts'
 import { nextName } from './object/names.ts'
 import { decimal, isDecimalValue, validateDecimalPlaces, type DecimalValue } from '@cp-web/shared'
 
@@ -139,23 +138,5 @@ export function generateDefaultObjectName(shapeType: Shape['kind'], existingName
   return nextName(prefixes[shapeType] + '_', existingNames)
 }
 
-interface StandardFields {
-  readonly common: ObjectCommonFields
-  readonly placedShape: PlacedShape
-}
-
-export interface Outline extends StandardFields { readonly kind: 'outline' }
-export interface Board extends StandardFields { readonly kind: 'board' }
-export interface Lead extends StandardFields {
-  readonly kind: 'lead'
-  readonly pinNumber: string
-}
-
-export interface StandardObjectByKind {
-  readonly outline: Outline
-  readonly lead: Lead
-  readonly board: Board
-}
-export type StandardObjectKind = keyof StandardObjectByKind
-export type StandardObject = StandardObjectByKind[StandardObjectKind]
+export * from './standard-object.ts'
 export type { LayerType, PadstackLayer, Land, ObjectByKind, FootprintObject } from './land.ts'

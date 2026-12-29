@@ -1,9 +1,9 @@
-import { decimal, type DecimalValue as D } from '@cp-web/shared'
+import { decimal, modularSum, type DecimalValue as D } from '@cp-web/shared'
 import {
-  vector2D, type Shape, type Point2D, type PlacedShape, type Transform2D,
+  vector2D, type Vector2D, type Shape, type Point2D, type PlacedShape, type Transform2D,
 } from '@cp-web/domain-model'
-import { zero, quarter, half, threeQuarters } from './angle.ts'
-import { addVector, checkPoint } from './coordinates.ts'
+import { turn, zero, quarter, half, threeQuarters } from './angle.ts'
+import { addVector, checkPoint, subtractPoints } from './coordinates.ts'
 import { requireSum } from './exact.ts'
 import {
   componentBounds, createCircle, createDShape, createOblong, createRectangle,
@@ -88,7 +88,7 @@ const one = decimal('1')
 // still changes unity at working precision. Normalize before squaring so the
 // check is independent of length units and the exponent of the displacement.
 function checkTranslation(position: D, shift: D, moved: D, axial: boolean, rotationScale: D) {
-  if (shift.equals(zero)) return
+  if (shift.equals(zero) && moved.equals(position)) return
   if (axial) return requireSum(position, shift, moved)
   const actual = moved.subtract(position)
   // Two rotated terms can cancel (e.g. a diagonal at 45 degrees). Only
@@ -97,14 +97,58 @@ function checkTranslation(position: D, shift: D, moved: D, axial: boolean, rotat
   if (shift.abs().compare(rotationScale) < 0 && actual.abs().compare(rotationScale) < 0 &&
       rotationScale.add(shift.abs()).equals(rotationScale) &&
       rotationScale.add(actual.abs()).equals(rotationScale)) return
+  if (shift.equals(zero)) throw new RangeError('Unexpected displacement')
   const relativeError = actual.divide(shift).subtract(one)
   if (!one.add(relativeError.multiply(relativeError)).equals(one)) {
     throw new RangeError('Lost anchor displacement precision')
   }
 }
 
-export function resizeShape(input: PlacedShape, parameters: Shape['parameters'], anchor: ResizeAnchor = {}) {
-  const { shape, transform } = checked(input)
+// Also used to check the difference between independently composed centers.
+function checkMove({ position, rotation }: Transform2D, local: Vector2D, shift: Vector2D, moved: Point2D) {
+  const axial = [zero, quarter, half, threeQuarters].some(axis => rotation.equals(axis))
+  // Cancellation requires two nonzero contributions and cannot exceed
+  // the scale of the smaller input. Single-axis moves get no exemption.
+  const rotationScale = local.x.abs().compare(local.y.abs()) < 0 ? local.x.abs() : local.y.abs()
+  checkTranslation(position.x, shift.x, moved.x, axial, rotationScale)
+  checkTranslation(position.y, shift.y, moved.y, axial, rotationScale)
+}
+
+function translate(frame: Transform2D, local: Vector2D) {
+  if (local.x.equals(zero) && local.y.equals(zero)) return frame.position
+  const shift = vectorToWorld(local, frame)
+  const moved = addVector(frame.position, shift)
+  checkMove(frame, local, shift, moved)
+  return moved
+}
+
+export function composeTransforms(parent: Transform2D, local: Transform2D): Transform2D {
+  const frame = checkedTransform(parent)
+  const { position, rotation } = checkedTransform(local)
+  return Object.freeze({
+    position: translate(frame, vector2D(position.x, position.y)),
+    rotation: modularSum(frame.rotation, rotation, turn),
+  })
+}
+
+/** Validate an absolute local position edit against both projected centers. */
+export function assertLocalPositionMove(parent: Transform2D, before: Transform2D, after: Transform2D) {
+  const frame = checkedTransform(parent)
+  const start = checkedTransform(before)
+  const end = checkedTransform(after)
+  const delta = subtractPoints(end.position, start.position)
+  // Subtraction itself can lose digits before the rotation even starts.
+  requireSum(start.position.x, delta.x, end.position.x)
+  requireSum(start.position.y, delta.y, end.position.y)
+  const from = composeTransforms(frame, start)
+  const to = composeTransforms(frame, end)
+  // Positions are in the parent's axes, unlike shape-local anchor offsets.
+  checkMove({ position: from.position, rotation: frame.rotation }, delta,
+    vectorToWorld(delta, frame), to.position)
+}
+
+function planResize(input: PlacedShape, parameters: Shape['parameters'], anchor: ResizeAnchor = {}) {
+  const { shape } = checked(input)
   if (!anchor || typeof anchor !== 'object' || Array.isArray(anchor) ||
       Reflect.ownKeys(anchor).some(key => key !== 'x' && key !== 'y')) throw new TypeError('Invalid anchor')
   const { x = 'center', y = 'center' } = anchor
@@ -115,19 +159,42 @@ export function resizeShape(input: PlacedShape, parameters: Shape['parameters'],
   const before = localBounds(shape)
   const after = localBounds(next)
   // With kind and direction locked, the half extents uniquely determine the shape.
-  if (before.maxX.equals(after.maxX) && before.maxY.equals(after.maxY)) return input
+  if (before.maxX.equals(after.maxX) && before.maxY.equals(after.maxY)) return { next: shape, local: vector2D(zero, zero) }
   const local = vector2D(offset(before.maxX, after.maxX, x), offset(before.maxY, after.maxY, y))
-  const { rotation, position } = transform
-  if (local.x.equals(zero) && local.y.equals(zero)) return placeShape(next, transform)
-  const shift = vectorToWorld(local, transform)
-  const moved = addVector(position, shift)
-  const axial = [zero, quarter, half, threeQuarters].some(axis => rotation.equals(axis))
-  // Cancellation requires two nonzero contributions and cannot exceed
-  // the scale of the smaller input. Single-axis moves get no exemption.
-  const rotationScale = local.x.abs().compare(local.y.abs()) < 0 ? local.x.abs() : local.y.abs()
-  checkTranslation(position.x, shift.x, moved.x, axial, rotationScale)
-  checkTranslation(position.y, shift.y, moved.y, axial, rotationScale)
-  return placeShape(next, transform2D(moved, rotation))
+  return { next, local }
+}
+
+function applyLocal(input: PlacedShape, { next, local }: ReturnType<typeof planResize>) {
+  if (next === input.shape) return input
+  const { transform } = input
+  return placeShape(next, { position: translate(transform, local), rotation: transform.rotation })
+}
+
+export function resizeShape(input: PlacedShape, parameters: Shape['parameters'], anchor: ResizeAnchor = {}) {
+  return applyLocal(input, planResize(input, parameters, anchor))
+}
+
+/** Choose the frame that absorbs the anchor displacement. Both results are immutable. */
+export function resizeShapeAtParentTransform(
+  input: PlacedShape, parent: Transform2D, parameters: Shape['parameters'],
+  anchor: ResizeAnchor = {}, compensation: 'parent' | 'local' = 'local',
+) {
+  const plan = planResize(input, parameters, anchor)
+  const frame = Object.freeze(checkedTransform(parent))
+  const before = composeTransforms(frame, input.transform)
+  if (compensation === 'parent') {
+    // Rotate the raw offset once, with the composed angle, about the parent origin.
+    const position = translate({ position: frame.position, rotation: before.rotation }, plan.local)
+    const moved = Object.freeze({ position, rotation: frame.rotation })
+    const placement = plan.next === input.shape ? input : placeShape(plan.next, input.transform)
+    composeTransforms(moved, placement.transform)
+    return Object.freeze({ parent: moved, placement })
+  }
+  if (compensation !== 'local') throw new TypeError('Invalid compensation frame')
+  const placement = applyLocal(input, plan)
+  const after = composeTransforms(frame, placement.transform)
+  checkMove(before, plan.local, vectorToWorld(plan.local, before), after.position)
+  return Object.freeze({ parent: frame, placement })
 }
 
 function displacement(start: D, end: D) {

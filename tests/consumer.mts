@@ -1,5 +1,5 @@
-import { createLand, createPadstackLayer, assertLand, setLandPinNumber, createLead, setLeadPinNumber, setObjectRotation, assertStandardObject } from '@cp-web/application-core'
-import { placeShape, transform2D, assertPlacedShape, normalizeAngle, createRectangle, localBounds, width } from '@cp-web/geometry-core'
+import { setLandPosition, getLandWorldBounds, createLand, createPadstackLayer, assertLand, setLandPinNumber, createLead, setLeadPinNumber, setObjectRotation, assertStandardObject } from '@cp-web/application-core'
+import { composeTransforms, placeShape, transform2D, assertPlacedShape, normalizeAngle, createRectangle, localBounds, width } from '@cp-web/geometry-core'
 import { decimal } from '@cp-web/shared'
 import {
   point2D, createPadstackLayerId, type Land, type Lead, convertLength, createObjectCommonFields, createObjectId, generateDefaultObjectName,
@@ -27,3 +27,8 @@ const primary = createPadstackLayer({ id: createPadstackLayerId(fields.id), type
 const land: Land = setLandPinNumber(createLand({ ...fields, layers: [primary] }), '01')
 assertLand(land)
 if (land.primaryLayerId !== primary.id || land.pinNumber !== '01') throw new Error('Unexpected land')
+const moved = setLandPosition(land, point2D(decimal('2'), zero))
+const world = composeTransforms(moved.transform, primary.placedShape.transform)
+if (!world.position.x.equals(decimal('2')) || !getLandWorldBounds(moved).minX.equals(decimal('1.5'))) {
+  throw new Error('Unexpected world geometry')
+}
