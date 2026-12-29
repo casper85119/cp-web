@@ -1,9 +1,10 @@
 # CP Web — 系統架構設計
 
-- 版本：0.5.1（Draft，待人工審查）
-- 日期：2026-12-28
-- 需求基準：[PRD.md](PRD.md) 0.6.0、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
-- 現況基準：main，commit `c6228ac06cb2921d1df535c97a5697edf12147fd`
+- 版本：0.6.0（Draft，待人工審查）
+- 日期：2026-12-29
+- 需求基準：[PRD.md](PRD.md) 0.7.0、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
+- TASK-008 歷史規格基準：main，commit `c6228ac06cb2921d1df535c97a5697edf12147fd`
+- TASK-009A Implementation Baseline：main `7ba353c28bb5954deed34e5c84f6fbb613d5bce4`，[OBJECT_MODEL_SPEC.md](OBJECT_MODEL_SPEC.md) 0.1.0。該基準尚無 009A 實作，以下已實作的 009A 能力限本任務分支。
 
 PRD 定義產品需求，NUMERICAL_SPEC 定義詳細數值與幾何行為，本文界定架構與模組責任，AGENTS 規範開發流程。
 
@@ -69,7 +70,7 @@ geometry-core 也直接引用 shared。依 GEO-D01～15，domain-model 驗證並
 - domain-model 定義 Shape 聯合型別、各類 Parameters、DShapeDirection、ShapeComponentKey、ShapeComponent、Transform2D 和 PlacedShape，驗證參數欄位與正值。geometry-core 繼續從原入口匯出 Transform2D 型別並負責轉換運算。套件依賴方向不變。
 - geometry-core 依 SHP-D01～25 生成固定局部輪廓，經正式 Line、Arc 建構與端點、鍵、順序、類型及範圍檢查後才回傳。Parameters 是重建來源。凍結的 Components 不可獨立編輯。內部 WeakMap 依 Shape 實例保存已驗證的衍生包圍盒，WeakSet 辨識已建立的 PlacedShape。兩者均留在模組內。複製或反序列化的物件須從參數及 Transform 重新建構。
 - placeShape 組合局部 Shape 與定位快照。withPosition、withRotation 沿用原 Shape。worldComponents 依鍵轉換每條線與弧，shapeWorldBounds 對實際幾何求聯集。resizeShape 接受完整候選參數與可選局部 Anchor，驗證最終方向與尺寸後重建，補償位置，保持旋轉。dShapeFromPoints 以世界中心、角落推導參數，再使用相同的 DShape 工廠。
-- 純函式僅傳回不可變候選資料。Object ID、跨物件引用、Dimension、Constraint、集中式提交、Undo / Redo、Preview 與 Renderer 尚未實作。
+- 純函式僅傳回不可變候選資料。完整 Object、跨物件引用、Dimension、Constraint、集中式提交、Undo / Redo、Preview 與 Renderer 尚未實作。
 
 ## 3. 預計 Monorepo 結構
 
@@ -115,7 +116,9 @@ cp-web/
 | file-format | 匯入匯出、格式解析、版本轉換、序列化及格式驗證 | 直接提交匯入資料、SPEC AI 推論 |
 | shared | 無業務語意的共用型別、工具與必要數值基礎設施 | 成為任意模組的集合或反向依賴核心 |
 
-Domain Model 預計涵蓋 Outline、Lead、Land、Board；Rectangle、Circle、Oblong、DShape 的 Line/Arc 組成遵循 PRD 3.1。識別需能穩定引用 Object/Component，但 ID 格式、群組與陣列結構仍 TBD。Dimension 的約束參數與標註位置分離。顯示及鎖定是產品要求；其持久化、繼承及操作語意仍待確認。3D 幾何生成若有可共用的純幾何邏輯，應與 Three.js Adapter 分離；具體位置待生成規則確認。
+Domain Model 的 Outline、Lead、Land、Board、Shape 持有、Layer、UUID v4、名稱、Pin Number、Visible / Locked 及 Component Reference 依 [Object Model](OBJECT_MODEL_SPEC.md)。群組與陣列仍 TBD。Dimension 約束參數與標註位置分離。可共用的 3D 純幾何邏輯應與 Three.js Adapter 分離，位置待生成規則確認。
+
+TASK-009A 分支在 packages/domain-model/src/object 實作 ID、共同欄位、名稱生成、Pin Number 驗證及集合檢查，由 src/index.ts 匯出並對應現有 Shape 種類。domain-model 僅依賴 shared，不反向引用 geometry-core。Factory 建立 readonly 且凍結的快照。依 OBJ-D19-A8、A10，更新接受完整驗證的外部凍結資料。來源恰有 id、name、visible、locked 四個可列舉自有資料屬性。先驗來源和輸入，再檢查鎖定，合法 No-op 共用原實例，有變更則回傳新凍結候選。依 OBJ-D19-A9，既有名稱集合含非法值時整批拒絕。沿用 TypeError / RangeError。共同欄位合法性不保證正式 Entity 或交易提交合法，也不授予取代物件或繞過鎖定的權限。正式 Entity 的來源驗證、操作及提交權限留待後續子任務。沒有完整 Entity 或 Footprint Collection。PlacedShape 來源驗證邊界留待 009B。
 
 ## 5. 依賴方向（預計）
 
@@ -138,6 +141,8 @@ Domain Model 預計涵蓋 Outline、Lead、Land、Board；Rectangle、Circle、O
 禁止反向或循環依賴；packages 不依賴 apps，兩個 apps 不互相 import，兩個 Renderer 不互相依賴，核心不依賴 interaction 或 Renderer。interaction 不直接依賴具體 Renderer；由 web 組裝視角轉換與輸入介面。跨模組只透過公開介面，不跨越私有實作。共用契約應放在實際擁有該語意的下層模組，而非一律搬入 shared。前後端通訊契約與傳輸格式 TBD。
 
 ## 6. 使用者操作與資料流（預計）
+
+候選資料先通過單一資料與集合一致性驗證，再執行適用的幾何及約束檢查。Application Core 未來協調交易，只提交完整合法的最終候選，失敗保留原狀。Visible / Locked 是持久化資料，與 Filter、選取和視角狀態分離。
 
 ```mermaid
 flowchart TD
@@ -209,6 +214,8 @@ SPEC 解析與外部 AI/OCR 整合預計由 server 負責；是否採用 AI Agen
 
 ## 10. 測試策略
 
+009A 依 OBJECT_MODEL_SPEC.md §11～12 驗收。object.test.ts 涵蓋 UUID 品牌不可互換、名稱、Pin Number、Factory、不可變更新、鎖定及集合驗證。typecheck:test 檢查型別，consumer.mts 與 packages.test.ts 驗證 Node、Vite 及相依邊界。沿用 npm run verify，跨模組與交易回歸留待後續。
+
 Vitest 在 Node 執行冒煙、PoC、核心與入口測試。型別檢查另行執行。
 
 下表為後續測試規劃。
@@ -234,10 +241,10 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 | TBD | 風險與後續確認 |
 |---|---|
 | P40 適用值域、誤差與分類容差 | 影響全部幾何與 I/O；尚須以代表性產品資料驗證 |
-| Object/Shape、Land Layer、命名、群組及陣列 | 影響引用穩定性、清單與批次操作；確認 PRD 3.1/3.5 |
+| Entity API、PlacedShape 來源驗證、引用生命週期、群組與陣列 | 影響引用穩定性、清單與批次操作；確認 PRD 3.1/3.5 |
 | Dimension 類型、固定基準與求解演算法 | 多解、衝突、循環關聯；以小型案例 PoC 比較策略 |
 | Undo/Redo 範圍及歷史管理 | 大量關聯物件造成記憶體或不完整還原；比較交易紀錄方式 |
-| Hit Test、Zoom、Filter、鎖定、分頁及選取規則 | UI 與正式資料可能混淆；確認狀態歸屬及互動語意 |
+| Hit Test、Zoom、Filter、鎖定 UI 整合、分頁及選取規則 | UI 與正式資料可能混淆；確認狀態歸屬及互動語意 |
 | 3D 生成與資料來源 | 2D 資料不足以推導高度、材料；不可自行補值 |
 | I/O 格式與版本 | 精度遺失、相容性；先定義格式及 round-trip 驗收 |
 | SPEC 解析及人工確認 | AI 誤判、來源不明；候選隔離與驗證，不擅定解析規則 |
@@ -247,6 +254,12 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 | PRD 階段與交易設計 | Phase 2 已有 Dimension 修改、Phase 3 才完整 Undo/Redo；初期須預留一致交易邊界，具體階段驗收待人工確認 |
 
 上述為未決事項及階段銜接風險，不視為新增需求。各項決策應經人工確認，必要時依 PRD 第 11 節更新規格與本文，再進入實作。
+
+### 開發里程碑
+
+009A Identity & Common Properties → 009B Standard Object → 009C Land/Padstack → 009D Land Geometry/Transform → 009E Component Reference → 009F Integration/Regression。各子任務從最新已合併 main 開始，個別凍結規格、建立 PR、獨立審查及人工合併。B～F 未實作。
+
+Constraint Engine 正式開發前必須完成 Numerical Robustness Validation，涵蓋代表性尺寸、極端比例、大座標小位移、旋轉相消、精度損失、累積誤差及正式容差策略。P40 相對誤差及相消判準只是暫時防護，產品容差尚待確認。009A 未修改數值規格。
 
 ## 12. 版本紀錄
 
@@ -261,3 +274,5 @@ CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `ve
 - 0.5.0（2026-12-28）TASK-008 納入標準 Shape 資料所有權、驗證與定位流程。
 
 - 0.5.1（2026-12-28）同步 TASK-008 Round 1 數值規格引用，套件邊界不變。
+
+- 0.6.0（2026-12-29）同步 Object Model 規格、009A 邊界、分階段流程及數值驗證里程碑。

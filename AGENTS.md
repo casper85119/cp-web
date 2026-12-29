@@ -13,6 +13,8 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 
 涉及數值、單位、座標、幾何、Dimension、Constraint、Interaction 或序列化的任務，必須先閱讀 [NUMERICAL_SPEC.md](NUMERICAL_SPEC.md)，不得違反已確認規格或自行定案 TBD。相關規格變更須經人工確認，並同步更新受影響的產品需求、架構、詳細規格及開發規範。
 
+涉及 Object、Shape 持有、Object/Layer ID、Name、Pin Number、Visible/Locked、Land/Padstack、Component Reference、Factory、Immutable Update 或集合一致性的任務，必須先閱讀 [OBJECT_MODEL_SPEC.md](OBJECT_MODEL_SPEC.md) 與相關 PRD、ARCHITECTURE、NUMERICAL_SPEC。不得自行修改已確認決策或定案 TBD。依子任務授權範圍實作，不得提前建立後續 Entity、占位 API 或未授權依賴。每次回報決策 ID、驗收、測試位置及 PR 結果；Confirmed/Pending 不得宣稱已實作。
+
 ## 修改範圍與授權
 
 - 修改前先閱讀相關規格、程式碼與設定，理解既有架構，沿用設計模式與命名方式。程式碼識別名稱使用英文。
@@ -34,6 +36,9 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 - 強制推送、刪除遠端分支，或修改本次任務分支 upstream 以外的 Git 設定。
 
 ## 架構原則
+
+- 單一資料驗證、集合一致性及正式交易提交責任分離。禁止透過通用 Patch、型別斷言或複製偽造合法資料、繞過 Factory 驗證、鎖定或 PlacedShape 來源驗證。
+- Numerical Robustness Validation 完成前不得正式開發 Constraint Engine；不得將暫時數值安全防護當成產品容差。
 
 - 僅透過公開入口引用。geometry-core 可依賴 domain-model 與 shared，domain-model 僅依賴 shared。shared 不依賴其他業務套件，核心禁止依賴 apps、DOM、React、Renderer 或循環引用。
 - 正式值用 shared 的 decimal 從字串建立，遵守 NUM-D01～10、GEO-D01～15。Line、Arc 正式資料歸 domain-model，幾何衍生量歸 geometry-core。禁止業務模組自行設定 Decimal、以 UI 位數限制運算或引入全域容差。
