@@ -48,6 +48,7 @@ export function createEditor(sample: Sample) {
   let view: View | undefined
   let epoch = 0
   let busy = false
+  let finish: (() => void) | undefined
   const listeners = new Set<() => void>()
   function publish(next: State) {
     state = Object.freeze(next)
@@ -108,8 +109,11 @@ export function createEditor(sample: Sample) {
     applySelection(reduceSelection(state.selection, target, keys))
   }
   function applySelection(selection: Selection) {
+    if (busy || !view || selection === state.selection) return
+    finish?.()
+    // Finishing a draft can replace the entire scene or disconnect the renderer.
     const { scene } = state
-    if (busy || !view || !scene.items || selection === state.selection) return
+    if (!view || !scene.items) return
     const token = epoch
     busy = true
     try {
@@ -163,6 +167,15 @@ export function createEditor(sample: Sample) {
   }
   return {
     connect, disconnect, dispatch,
+    finishDraft() { if (!busy) finish?.() },
+    bindDraft(callback: () => void) {
+      finish = callback
+      return () => { if (finish === callback) finish = undefined }
+    },
+    canEdit: () => !busy && !!view?.ready() && !state.fatal,
+    dismiss(error: string) {
+      if (!busy && error === state.rejection) publish({ ...state, rejection: undefined })
+    },
     snapshot: () => state,
     subscribe(listener: () => void) {
       listeners.add(listener)
@@ -171,7 +184,9 @@ export function createEditor(sample: Sample) {
     select,
     fit() { if (!busy) view?.fit() },
     change(next: Sample, confirm: () => boolean) {
-      if (busy || next === state.scene.sample || (state.dirty && !confirm())) return
+      if (busy || next === state.scene.sample) return
+      finish?.()
+      if (state.dirty && !confirm()) return
       disconnect()
       publish(initial(next, state.generation + 1))
     },

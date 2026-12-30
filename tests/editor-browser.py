@@ -56,7 +56,7 @@ with sync_playwright() as pw:
             page.keyboard.up(key)
 
     def selected():
-        return page.locator('aside [aria-pressed=true]').all_text_contents()
+        return page.locator('aside:first-of-type [aria-pressed=true]').all_text_contents()
     overlay = page.locator('.host > div')
 
     def begin(start, end):
@@ -285,7 +285,7 @@ with sync_playwright() as pw:
     assert run("update(1,{kind:'resizeObject',parameters:{width:decimal('3'),height:decimal('6')}}).ok")
     assert canvas.screenshot() != before
     assert run("old === document.querySelector('.host canvas') && gl.canvas === old && editor.snapshot().status.scale === view.scale")
-    assert run("activeWheels.size === 1 && Array.from(document.querySelectorAll('dt')).some(dt => dt.textContent === 'width' && dt.nextElementSibling.textContent === '3')")
+    assert run("activeWheels.size === 1 && document.querySelector('[aria-label=Width]').value === '3'")
     assert run("""() => {
       old.dispatchEvent(new PointerEvent('pointermove', {clientX:760,clientY:470}))
       return JSON.stringify(view) === JSON.stringify(editor.snapshot().status)
@@ -314,7 +314,7 @@ with sync_playwright() as pw:
     }""")
     print('PASS: rejected edit preserved canvas PNG, scene, selection, camera and dirty flag')
     print(run('view'), reject)
-    dropdown = page.locator('select')
+    dropdown = page.locator('header select')
     page.once('dialog', lambda dialog: dialog.dismiss())
     dropdown.select_option('Shape Gallery')
     assert dropdown.input_value() == 'IC Package' and run('old.isConnected')

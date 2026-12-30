@@ -58,7 +58,7 @@ cp-web/
 ```
 
 - React 19、TypeScript 6、Vite 8、ESLint 10 已列入前端 manifest；此處描述宣告版本，非執行環境驗證。
-- main.tsx 使用 createRoot 與 StrictMode 掛載 App；App.tsx 提供唯讀 Geometry Viewer。
+- main.tsx 使用 createRoot 與 StrictMode 掛載 App；App.tsx 整合 Geometry Viewer 與單選 Property Editor。
 - TypeScript 設定區分瀏覽器程式與 Node 建置設定，根 tsconfig 引用兩者；Vite base 為 /cp-web；ESLint 檢查 TS/TSX 與 React Hooks。
 - 根目錄使用 Vitest 5 執行測試。根 dev/build 腳本委派前端；前端 build 為 tsc -b && vite build，另有 lint、preview，無 test 腳本。
 - 專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
@@ -76,6 +76,10 @@ scene.ts 將有效可見項目依 Board、Outline、Land、Lead 穩定排序。r
 renderer-2d 在同一 Canvas 追蹤主滑鼠指標，最大偏移超過 4 CSS px 或畫面失效即取消點擊。僅反向查詢最後成功繪製的正常路徑，跳過高亮。先以頂點包圍盒外擴 5 CSS px 篩選，再把有限 binary64 螢幕值換成 2⁻¹⁰⁷⁴ 單位的 BigInt，以內積、外積和射線穿越判斷閉合線段距離及填色內部。這只保留投影後精度。線性掃描尚未驗證大型場景效能。
 
 Web 依連線序號、畫面有效性及最新可見投影驗證命中，之後才解析 Alt。selection.ts 保存凍結的有序 ID 集合，與清單共用選取規則。刪層時在最早受影響位置以父項取代相關選取。選取與單筆編輯共用同步 prepare、accept、publish 邊界，無變化即沿用原集合。未提供批次交易或空間索引。
+
+### TASK-013 屬性編輯
+
+PropertyEditor.tsx 管理焦點事件與局部固定點。property.ts 分離暫存輸入與正式快照，提交時依工作階段、選取及 ID 重取最新欄位，使用 shared 解析新值。editor.ts 在改選或切換範例前同步結束輸入，所有正式更新沿用 TASK-011 dispatch 與 Renderer 接受流程。
 
 ### TASK-011 工作階段（TD-EDIT-01～09）
 
