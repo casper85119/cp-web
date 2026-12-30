@@ -370,3 +370,59 @@ test('selection no-op, predictable rejection and fatal draw have distinct outcom
   expect(e.snapshot().selection).toBe(old.selection)
   expect(e.view.dispose).toHaveBeenCalledOnce()
 })
+
+test('box validates complete current frame and publishes one atomic selection or diagnostic', async () => {
+  const e = await setup()
+  let pick: PickHandler = () => { throw Error('missing handler') }
+  await e.connect(async () => (_, __, ___, handler) => {
+    pick = handler
+    return e.view
+  })
+  const before = e.snapshot()
+  const tests = before.scene.items!.map(target => ({ target, match: target.id === pad || target.id === pin }))
+  const box = { kind: 'box', window: true, tests } as const
+  const keys = { shiftKey: false, ctrlKey: false, altKey: false, metaKey: false }
+  const notify = vi.fn()
+  e.subscribe(notify)
+  pick(box, keys, () => false)
+  pick({ ...box, tests: [...tests.slice(1), tests[0]] }, keys, () => true)
+  expect(e.snapshot()).toBe(before)
+  pick(box, keys, () => true)
+  const selected = e.snapshot()
+  expect(selected.selection).toEqual([{ id: pad }, { id: pin }])
+  expect(selected.scene).toBe(before.scene)
+  expect(selected.dirty).toBe(false)
+  pick(box, keys, () => true)
+  expect(e.view.accept).toHaveBeenCalledTimes(1)
+  expect(notify).toHaveBeenCalledTimes(1)
+  e.view.accept.mockImplementationOnce(() => { throw Error('rejected frame') })
+  pick(box, { ...keys, altKey: true }, () => true)
+  expect(e.snapshot().rejection).toContain('rejected frame')
+  pick({ kind: 'invalid', reason: 'invalid path' }, keys, () => true)
+  expect(e.snapshot().rejection).toBe('invalid path')
+  expect(e.snapshot().selection).toBe(selected.selection)
+  expect(e.paint).toHaveBeenCalledTimes(1)
+})
+
+test('box excludes an all-hidden Land and rejects the prior complete batch', async () => {
+  const e = await setup()
+  let pick: PickHandler = () => { throw Error('missing handler') }
+  await e.connect(async () => (_, __, ___, handler) => {
+    pick = handler
+    return e.view
+  })
+  const keys = { shiftKey: false, ctrlKey: false, altKey: false, metaKey: false }
+  const batch = () => ({
+    kind: 'box' as const, window: true,
+    tests: e.snapshot().scene.items!.map(target => ({ target, match: target.id === pad || target.id === pin })),
+  })
+  const old = batch()
+  for (const layer of [primary, secondary]) {
+    expect(e.update(pad, { kind: 'setPadstackLayerVisible', layerId: layer.id, visible: false }).ok).toBe(true)
+  }
+  const hidden = e.snapshot()
+  pick(old, keys, () => true)
+  expect(e.snapshot()).toBe(hidden)
+  pick(batch(), keys, () => true)
+  expect(e.snapshot().selection).toEqual([{ id: pin }])
+})

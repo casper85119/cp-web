@@ -64,9 +64,9 @@ test('independent rotated corner and curved extrema in reflected coordinates', (
   extents(4, [665, 835, -630, -270])
   for (let i = 0; i < 4; i++) {
     const x = -750 + i * 500
-    extents(i + 5, [x - 150, x + 150, -150, 150])
+    extents(paths.length - 4 + i, [x - 150, x + 150, -150, 150])
     const [dx, dy] = [[-150, 0], [150, 0], [0, -150], [0, 150]][i]
-    expect(paths[i + 5].some(p => Math.hypot(p.x - x - dx, p.y - dy) < 12)).toBe(true)
+    expect(paths[paths.length - 4 + i].some(p => Math.hypot(p.x - x - dx, p.y - dy) < 12)).toBe(true)
   }
 })
 test('unrepresentable visible bounds propagate, never replaced by local geometry', () => {

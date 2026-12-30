@@ -54,8 +54,139 @@ with sync_playwright() as pw:
 
     def selected():
         return page.locator('aside [aria-pressed=true]').all_text_contents()
+    overlay = page.locator('.host > div')
 
-    pad, lead, blank = point(-4, 2.25), point(-2.9, 2.25), point(0, 0)
+    def begin(start, end):
+        page.mouse.move(*start)
+        page.mouse.down()
+        page.mouse.move(*end)
+        assert overlay.count() == 1
+        assert canvas.evaluate('c => c.hasPointerCapture(1)')
+
+    def finish(*mods):
+        for key in mods:
+            page.keyboard.down(key)
+        page.mouse.up()
+        for key in reversed(mods):
+            page.keyboard.up(key)
+        assert not overlay.count()
+
+    def pixels():
+        return canvas.screenshot()
+
+    def boxes():
+        overlap = point(-4, 2.25)
+        click(overlap, 'Alt')
+        assert selected() == ['Lead 1']
+        left, right = point(-5.5, 3.1), point(-2.2, 1.55)
+        cross = point(-3, 3.1)
+        end = point(-4, 2.2)
+        before = pixels()
+        begin(left, right)
+        assert overlay.evaluate("e => e.style.borderStyle === 'solid' && getComputedStyle(e).pointerEvents === 'none'")
+        assert selected() == ['Lead 1'] and pixels() != before
+        page.keyboard.press('Escape')
+        finish()
+        assert selected() == ['Lead 1']
+        assert pixels() == before
+        begin(left, right)
+        finish()
+        assert selected() == ['Lead 1', 'Pad 1']
+        assert page.locator('dd').all_text_contents() == ['2', '1', '1']
+        both = pixels()
+        assert both != before
+        begin(cross, right)
+        page.mouse.move(*end)
+        assert overlay.evaluate("e => e.style.borderStyle === 'dashed'")
+        assert pixels() != both
+        finish('Shift', 'Alt')
+        assert selected() == ['Lead 1', 'Top★', 'Soldermask_Top'], selected()
+        begin(cross, end)
+        finish('Control', 'Alt')
+        assert not selected()
+        begin(cross, end)
+        finish()
+        assert selected() == ['Lead 1', 'Pad 1'] and pixels() == both
+        for keys in [('Control', 'Shift'), ('Meta',)]:
+            begin(left, point(-5.3, 3))
+            finish(*keys)
+            assert selected() == ['Lead 1', 'Pad 1']
+        for cancel in ['blur', 'pointercancel', 'lostpointercapture', 'fit', 'origin', 'right']:
+            begin(left, right)
+            if cancel == 'origin':
+                canvas.evaluate("c => c.style.transform = 'translateX(1px)'")
+            elif cancel == 'fit':
+                run('editor.fit()')
+            elif cancel == 'right':
+                page.mouse.down(button='right')
+                page.mouse.up(button='right')
+            elif cancel == 'blur':
+                run("window.dispatchEvent(new Event('blur'))")
+            else:
+                canvas.evaluate("(c,t) => c.dispatchEvent(new PointerEvent(t,{pointerId:1}))", cancel)
+            assert not overlay.count(), cancel
+            finish()
+            canvas.evaluate("c => c.style.transform = ''")
+            assert selected() == ['Lead 1', 'Pad 1']
+        for pos in [left, (left[0], right[1]), (right[0], left[1])]:
+            begin(left, right)
+            page.mouse.move(*pos)
+            finish()
+            assert selected() == ['Lead 1', 'Pad 1']
+        rect = canvas.bounding_box()
+        begin(cross, (rect['x'] - 40, end[1]))
+        assert abs(overlay.bounding_box()['x'] - rect['x']) < 1
+        finish()
+        assert selected() == ['Lead 1', 'Pad 1', 'Board perimeter'], selected()
+        click(point(0, 0))
+        assert not selected() and not run('editor.snapshot().dirty')
+        print('PASS: Window, Crossing, overlay PNG, capture, cancellation, batch modifiers, DPR', run('devicePixelRatio'))
+
+    boxes()
+    # Synthetic samples supplement real capture for sequences not exposed by Playwright.
+    origin = point(-5.5, 3.1)
+    dest = point(-2.2, 1.55)
+    page.mouse.move(*origin)
+    page.mouse.down()
+    canvas.evaluate("""(c, [x,y]) => c.dispatchEvent(new PointerEvent('pointerup',
+        {clientX:x,clientY:y,pointerType:'mouse',pointerId:1,isPrimary:true,button:0}))""", dest)
+    page.mouse.up()
+    assert selected() == ['Lead 1', 'Pad 1']
+    page.mouse.move(*origin)
+    page.mouse.down()
+    canvas.evaluate("""(c, [x,y]) => {
+        const init = {clientX:x,clientY:y,pointerType:'mouse',pointerId:1,isPrimary:true,buttons:1}
+        const event = new PointerEvent('pointermove', init)
+        event.getCoalescedEvents = () => [new PointerEvent('pointermove', {...init,clientX:x+10})]
+        c.dispatchEvent(event)
+    }""", origin)
+    assert overlay.count() == 1
+    page.mouse.move(origin[0]+2, origin[1]+2)
+    finish('Shift')
+    assert selected() == ['Lead 1', 'Pad 1']
+    begin(origin, dest)
+    run('editor.select(editor.snapshot().scene.rows[0])')
+    assert not overlay.count()
+    finish()
+    assert selected() == ['Board perimeter']
+    # Pan, then zoom about the shifted world origin and box in the updated frame.
+    center = point(0, 0)
+    shifted = (center[0]+20, center[1]+10)
+    page.mouse.move(*center)
+    page.mouse.down(button='middle')
+    page.mouse.move(*shifted)
+    page.mouse.up(button='middle')
+    run('window.preZoom = editor.snapshot().status.scale')
+    page.mouse.wheel(0, -60)
+    page.wait_for_function('editor.snapshot().status.scale > preZoom')
+    scale = run('editor.snapshot().status.scale')
+    begin((shifted[0]-5.5*scale, shifted[1]-3.1*scale),
+          (shifted[0]-2.2*scale, shifted[1]-1.55*scale))
+    finish()
+    assert selected() == ['Lead 1', 'Pad 1']
+    run('editor.fit()')
+
+    pad, lead, blank = point(-4.7, 2.25), point(-2.9, 2.25), point(0, 0)
     click(pad)
     assert selected() == ['Pad 1']
     single = canvas.screenshot()
@@ -204,7 +335,7 @@ with sync_playwright() as pw:
     page.mouse.move(620, 420)
     page.wait_for_function('document.querySelector(".host canvas").width === 2 * document.querySelector(".host").clientWidth')
     assert not selected()
-    pad = point(-4, 2.25)
+    pad = point(-4.7, 2.25)
     click(pad, 'Alt')
     assert selected() == ['Soldermask_Top']
     for offset in [4, 6]:
@@ -229,6 +360,19 @@ with sync_playwright() as pw:
     page.wait_for_function('document.querySelector(".host canvas").width === document.querySelector(".host").clientWidth')
     assert selected() == ['Pad 1']
     # Context loss is handled by the renderer and must not escape as a page error.
+    page.close()
+    # Use a native DPR 2 browser context for PNG comparisons. A metrics override
+    # alone can be reset by screenshot capture, which invalidates a gesture.
+    page = browser.new_page(viewport={'width': 1280, 'height': 800}, device_scale_factor=2)
+    page.on('pageerror', lambda error: page_errors.append(error))
+    page.route('**/src/App.tsx*', instrument)
+    page.goto('http://localhost:5173/cp-web/')
+    page.wait_for_function('window.editor?.snapshot().status')
+    run = page.evaluate
+    canvas = page.locator('.host canvas')
+    overlay = page.locator('.host > div')
+    assert canvas.evaluate('c => c.width === 2 * c.clientWidth')
+    boxes()
     page.close()
     assert not page_errors, [error.stack or str(error) for error in page_errors]
     print('PASS: no uncaught page errors')
