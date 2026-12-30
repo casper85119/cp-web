@@ -50,7 +50,9 @@ export function createEditor(sample: Sample) {
   let busy = false
   let finish: (() => void) | undefined
   const listeners = new Set<() => void>()
-  function publish(next: State) {
+  let rejectionOwner: symbol | undefined
+  function publish(next: State, owner?: symbol) {
+    rejectionOwner = owner
     state = Object.freeze(next)
     for (const listener of listeners) {
       try {
@@ -79,7 +81,7 @@ export function createEditor(sample: Sample) {
       const mount = await load()
       if (epoch !== token) return
       const current = mount(items, status => {
-        if (epoch === token) publish({ ...state, status })
+        if (epoch === token) publish({ ...state, status }, rejectionOwner)
       }, message => {
         if (epoch === token) fatal(message)
       }, (result, keys, currentFrame) => {
@@ -128,12 +130,12 @@ export function createEditor(sample: Sample) {
       busy = false
     }
   }
-  function dispatch(edit: Edit) {
+  function dispatch(edit: Edit, owner?: symbol) {
     if (busy) return { ok: false, error: 'Reentrant edit' }
     busy = true
     try {
       const { nextState, ...result } = attempt(edit)
-      if (nextState) publish(nextState)
+      if (nextState) publish(nextState, result.error ? owner : undefined)
       return result
     } finally {
       busy = false
@@ -173,8 +175,8 @@ export function createEditor(sample: Sample) {
       return () => { if (finish === callback) finish = undefined }
     },
     canEdit: () => !busy && !!view?.ready() && !state.fatal,
-    dismiss(error: string) {
-      if (!busy && error === state.rejection) publish({ ...state, rejection: undefined })
+    dismiss(owner: symbol) {
+      if (!busy && !state.fatal && owner === rejectionOwner) publish({ ...state, rejection: undefined })
     },
     snapshot: () => state,
     subscribe(listener: () => void) {

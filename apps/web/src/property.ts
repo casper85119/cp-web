@@ -99,11 +99,16 @@ export function propertySession(editor: Editor, { id, layerId }: Row) {
   const target = { id, layerId }
   const { generation, selection } = editor.snapshot()
   let active = false
-  let draft: { label: string, initial: string, text: string, anchor: ResizeAnchor } | undefined
-  let state: { label?: string, text?: string, error?: string } = {}
+  // Only pending has a submission token. Rejections are display-only results,
+  // never a queue of edits to replay when focus or selection changes.
+  type Feedback = Readonly<{ label: string, text?: string, error: string, owner: symbol }>
+  type Display = { label?: string, text?: string, error?: string, rejected: readonly Feedback[] }
+  let pending: { label: string, initial: string, text: string, anchor: ResizeAnchor } | undefined
+  let state: Display = { rejected: [] }
   const listeners = new Set<() => void>()
-  function show(next: typeof state) {
-    state = next
+  function show(rejected: readonly Feedback[]) {
+    const latest = pending ?? rejected.at(-1)
+    state = { label: latest?.label, text: latest?.text, error: pending ? undefined : rejected.at(-1)?.error, rejected }
     listeners.forEach(listener => listener())
   }
   function current() {
@@ -112,36 +117,43 @@ export function propertySession(editor: Editor, { id, layerId }: Row) {
       selection.length !== 1 || !same(selection[0], target) || !editor.canEdit()) return
     return snapshot.scene.rows.find(row => same(row, target))
   }
-  function cancel() {
-    draft = undefined
-    if (state.error) editor.dismiss(state.error)
-    show({})
+  function clear(label: string) {
+    const prior = state.rejected.find(item => item.label === label)
+    if (prior) editor.dismiss(prior.owner)
+    return state.rejected.filter(item => item.label !== label)
+  }
+  function cancel(label = state.label) {
+    if (!active || !label) return
+    if (pending?.label === label) pending = undefined
+    show(clear(label))
   }
   function commit(label: string, text: string, anchor: ResizeAnchor, retain = false) {
     const row = current()
     if (!row) return
     const field = Object.values(fields(row)).flat().find(f => f.label === label)
     if (!field?.operation || field.disabled) return
+    const owner = Symbol(label)
     let error
     try {
       const operation = field.operation(text, anchor)
-      error = editor.dispatch({ kind: 'update', id: row.id, operation }).error
+      error = editor.dispatch({ kind: 'update', id: row.id, operation }, owner).error
     } catch (reason) {
       error = String(reason)
     }
-    show(error ? { label, text: retain ? text : undefined, error } : {})
+    const remaining = clear(label)
+    show(error ? [...remaining, { label, text: retain ? text : undefined, error, owner }] : remaining)
   }
-  function finish(token = draft) {
-    if (!token || token !== draft) return
-    draft = undefined
-    if (token.text === token.initial) show({})
+  function finish(token = pending) {
+    if (!token || token !== pending) return
+    pending = undefined
+    if (token.text === token.initial) show(clear(token.label))
     else commit(token.label, token.text, token.anchor, true)
   }
   return {
     attach() {
       active = true
       const unbind = editor.bindDraft(finish)
-      return () => { active = false; draft = undefined; unbind() }
+      return () => { active = false; pending = undefined; unbind() }
     },
     snapshot: () => state,
     subscribe(listener: () => void) {
@@ -150,14 +162,13 @@ export function propertySession(editor: Editor, { id, layerId }: Row) {
     },
     change(field: Field, text: string, anchor: ResizeAnchor) {
       if (!current()) return
-      if (draft?.label !== field.label) {
+      if (pending?.label !== field.label) {
         finish()
-        cancel()
-        draft = { label: field.label, initial: field.value, text, anchor }
+        pending = { label: field.label, initial: field.value, text, anchor }
       }
-      draft.text = text
-      const token = draft
-      show({ label: field.label, text })
+      pending.text = text
+      const token = pending
+      show(clear(field.label))
       return () => finish(token)
     },
     immediate(field: Field, text: string) {

@@ -195,3 +195,82 @@ test('AC12/15/16 primary compensation moves parent, secondary moves locally, sib
   expect(field(other.row(), 'Y').value).toBe('0.1')
   expect(field(other.row(), 'X').value).toBe('0')
 })
+
+test('013-01 rejected width survives immediate toggles without replay, including a lock cycle', async () => {
+  const { session, row, change, dispatch, e } = await setup()
+  const blur = change('Width', '0')
+  blur?.()
+  const reason = session.snapshot().error
+  expect(reason).toBeTruthy()
+  for (const [label, value] of [['Visible', 'false'], ['Locked', 'true'], ['Locked', 'false']]) {
+    session.immediate(field(row(), label), value)
+    blur?.()
+    session.finish()
+    expect(field(row(), label).value).toBe(value)
+    expect(session.snapshot()).toMatchObject({ label: 'Width', text: '0', error: reason })
+    expect(field(row(), 'Width').value).toBe('5')
+  }
+  e.select(e.snapshot().scene.rows[0])
+  blur?.()
+  expect(dispatch).toHaveBeenCalledTimes(4)
+})
+
+test('013-02 correction and Escape restore accepted width without leaving a diagnostic', async () => {
+  const { session, row, change, e, dispatch } = await setup()
+  change('Width', '0')?.()
+  expect(e.snapshot().rejection).toBeTruthy()
+  const blur = change('Width', '7')
+  session.cancel()
+  blur?.()
+  expect(e.snapshot().rejection).toBeUndefined()
+  expect(session.snapshot().text).toBeUndefined()
+  expect(field(row(), 'Width').value).toBe('5')
+  expect(dispatch).toHaveBeenCalledOnce()
+})
+
+test('013-02 Escape cannot dismiss an identical diagnostic from another operation', async () => {
+  const { session, row, change, e } = await setup()
+  change('Width', '0')?.()
+  const reason = e.snapshot().rejection
+  expect(reason).toBeTruthy()
+  const operation = field(row(), 'Height').operation!('0', center)
+  expect(e.dispatch({ kind: 'update', id: row().id, operation }).error).toBe(reason)
+  session.cancel()
+  expect(e.snapshot().rejection).toBe(reason)
+})
+
+test('013-01 only the pending field commits, and corrections never replay a rejected token', async () => {
+  const { session, change, dispatch, row, e } = await setup()
+  const stale = change('Width', '0')
+  const height = change('Height', '7')
+  stale?.()
+  height?.()
+  height?.()
+  expect(dispatch).toHaveBeenCalledTimes(2)
+  expect(field(row(), 'Height').value).toBe('7')
+  expect(session.snapshot()).toMatchObject({ label: 'Width', text: '0' })
+  change('Height', '0')?.()
+  expect(session.snapshot().rejected.map(r => r.label)).toEqual(['Width', 'Height'])
+  const message = e.snapshot().rejection
+  expect(message).toBeTruthy()
+  session.cancel('Width')
+  expect(e.snapshot().rejection).toBe(message)
+  expect(session.snapshot()).toMatchObject({ label: 'Height', text: '0' })
+  const correction = change('Height', '8')
+  height?.()
+  expect(dispatch).toHaveBeenCalledTimes(3)
+  correction?.()
+  expect(dispatch).toHaveBeenCalledTimes(4)
+  expect(field(row(), 'Height').value).toBe('8')
+  expect(session.snapshot().rejected).toEqual([])
+})
+
+test('013-02 cancellation cannot erase a fatal renderer failure', async () => {
+  const { change, session, fatal, e } = await setup()
+  change('Width', '0')?.()
+  fatal('Context lost')
+  const before = e.snapshot()
+  session.cancel()
+  expect(e.snapshot()).toBe(before)
+  expect(e.snapshot().fatal).toBe('Context lost')
+})

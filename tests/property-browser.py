@@ -28,7 +28,16 @@ def check(browser, dpr):
     dirty = page.locator('.dirty')
     name = field('Object Name')
     width = field('Width')
-    error = page.locator('#field-error')
+    error = page.locator('.field-error')
+    # Review 013-02. Escape after correcting a Core rejection must clear both diagnostics.
+    diagnostic = page.locator('main [role=alert]')
+    edit('Width', '0')
+    assert diagnostic.is_visible() and error.is_visible()
+    width.fill('7')
+    width.press('Escape')
+    width.press('Tab')
+    assert width.input_value() == '5' and not diagnostic.count() and not error.count()
+    assert not dirty.count()
     for y in ['top', 'center', 'bottom']:
         for x in ['left', 'center', 'right']:
             anchor = field(y+' '+x)
@@ -45,6 +54,32 @@ def check(browser, dpr):
     assert body.inner_text() == '001 測試' and dirty.is_visible()
     edit('Object Name', 'Package body', 'Tab')
     assert dirty.is_visible() and body.inner_text() == 'Package body'
+    # Review 013-01. Blur, toggles, correction of a different field and target change.
+    edit('Width', '0', 'Tab')
+    reason = error.inner_text()
+    for flag in ['Visible', 'Locked', 'Visible', 'Locked']:
+        control = field(flag)
+        before_flag = control.is_checked()
+        control.click()
+        assert control.is_checked() != before_flag
+        assert width.is_disabled() == field('Locked').is_checked()
+        assert width.input_value() == '0' and error.inner_text() == reason
+        assert not diagnostic.count()
+    edit('Height', '7')
+    assert field('Height').input_value() == '7' and width.input_value() == '0'
+    edit('Height', '0')
+    assert error.count() == 2
+    field('Height').press('Escape')
+    assert field('Height').input_value() == '7' and not diagnostic.count()
+    assert error.inner_text() == reason and width.input_value() == '0'
+    edit('Height', '6', 'Tab')
+    body.click()
+    assert width.input_value() == '0' and error.is_visible()
+    page.locator('section.lead button').first.click()
+    assert not error.count() and not diagnostic.count()
+    body.click()
+    assert width.input_value() == '5' and not error.count()
+    print('DPR', dpr, 'PASS 013-01/02 Blur, flags, independent errors, Escape, selection')
     # A real Window gesture must commit before capturing the frame.
     name.fill('Box draft')
     box = canvas.bounding_box()

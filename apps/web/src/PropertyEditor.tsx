@@ -14,10 +14,11 @@ export function PropertyEditor({ editor, row, disabled }: { editor: Editor, row:
       <h3>{title}</h3>
       {group.map(field => {
         const { label, value } = field
-        const active = draft.label === label
-        const error = active && draft.error
+        const display = draft.label === label ? draft : draft.rejected.find(item => item.label === label)
+        const error = display?.error
+        const errorId = 'field-error-' + label.replaceAll(' ', '-')
         const props = { disabled: disabled || field.disabled, 'aria-label': label,
-          'aria-invalid': !!error, 'aria-describedby': error ? 'field-error' : undefined }
+          'aria-invalid': !!error, 'aria-describedby': error ? errorId : undefined }
         return <div key={label}>
           <label><span>{label}</span>
             {!field.operation ? <output>{value}</output> :
@@ -27,9 +28,9 @@ export function PropertyEditor({ editor, row, disabled }: { editor: Editor, row:
                 {field.options.map(type => <option key={type}>{type}</option>)}
               </select> :
               <TextField {...props} field={field} anchor={anchor} session={session}
-                text={active ? draft.text ?? value : value} />}
+                text={display?.text ?? value} />}
           </label>
-          {error && <div id="field-error" role="alert">{error}</div>}
+          {error && <div id={errorId} className="field-error" role="alert">{error}</div>}
         </div>
       })}
     </section>)}
@@ -56,7 +57,7 @@ function TextField({ field, anchor, session, text, ...props }: {
     onBlur={() => submit.current?.()}
     onKeyDown={e => {
       if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
-      if (e.key === 'Escape') session.cancel()
+      if (e.key === 'Escape') session.cancel(field.label)
       if (e.key === 'Enter' && !e.repeat) submit.current?.()
     }} />
 }
