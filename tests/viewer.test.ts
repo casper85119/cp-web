@@ -27,7 +27,7 @@ test('hidden layers excluded from fit but retain own properties', () => {
   expect(fit(xy(248, 188), visible)?.camera).toEqual({ x: 124, y: 94, scale: 10 })
   expect(visible.every(b => b.right <= 10 && b.left >= -10)).toBe(true)
   for (const row of gallery.rows.filter(r => !r.visible)) {
-    expect(commands(gallery.items, unit, row).some(c => c.highlight)).toBe(false)
+    expect(commands(gallery.items, unit, [row]).some(c => c.highlight)).toBe(false)
   }
 })
 test('paint order, overlay scope, properties and immutability', () => {
@@ -39,12 +39,12 @@ test('paint order, overlay scope, properties and immutability', () => {
   expect(properties(stack[1])).not.toHaveProperty('Name')
   expect(properties(stack[1])).toHaveProperty('Primary', true)
   const camera = pan(zoom(unit, xy(2, 3), -20, 0, 40), 2, 4)
-  const draw = commands(gallery.items, camera, stack[0])
+  const draw = commands(gallery.items, camera, [stack[0]])
   expect(draw.slice(-3).map(c => c.highlight && c.item.type)).toEqual(['Top', 'Bottom', 'Drill'])
   expect(draw.slice(0, 9).map(c => c.fill)).toEqual([...Array(5).fill(false), ...Array(4).fill(true)])
   expect(draw[0].item.kind).toBe('board')
   for (const row of [stack[2], gallery.rows.find(r => r.locked)!]) {
-    expect(commands(gallery.items, camera, row).filter(c => c.highlight).map(c => c.item.layerId ?? c.item.id))
+    expect(commands(gallery.items, camera, [row]).filter(c => c.highlight).map(c => c.item.layerId ?? c.item.id))
       .toEqual([row.layerId ?? row.id])
   }
   expect(gallery.collection.objects[0]).toBe(object)

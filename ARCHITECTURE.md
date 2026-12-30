@@ -1,8 +1,8 @@
 # CP Web — 系統架構設計
 
-- 版本：0.13.0（Draft，待人工審查）
+- 版本：0.14.0（Draft，待人工審查）
 - 日期：2026-12-30
-- 需求基準：[PRD.md](PRD.md) 0.14.0、[Object Model](OBJECT_MODEL_SPEC.md) 1.0.0 §19、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
+- 需求基準：[PRD.md](PRD.md) 0.15.0、[Object Model](OBJECT_MODEL_SPEC.md) 1.0.0 §19、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
 - TASK-008 歷史規格基準：main，commit `c6228ac06cb2921d1df535c97a5697edf12147fd`
 - TASK-009A Implementation Baseline：main `7ba353c28bb5954deed34e5c84f6fbb613d5bce4`，[OBJECT_MODEL_SPEC.md](OBJECT_MODEL_SPEC.md) 0.1.0。009A 已透過 PR #12 合併。
 - TASK-009B Implementation Baseline：main `444e0df0dff4edf77e9c14700c938789922eb63d`，OBJECT_MODEL_SPEC.md 0.2.0 §15。009B 已經 PR #13 合併。
@@ -64,6 +64,12 @@ cp-web/
 - 專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 與 Pages 部署從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
 - deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。CI 與 Pages 部署各自觸發，部署不會等待 CI 通過。
 - 已實作 @cp-web/application-core → @cp-web/geometry-core → @cp-web/domain-model → @cp-web/shared → decimal.js。上述四個核心 workspace 各以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。renderer-2d 另有兩個公開入口，@cp-web/renderer-2d 提供純函式，@cp-web/renderer-2d/browser 提供 PixiJS 瀏覽器整合。跨套件只可使用公開入口，禁止深層匯入，依賴方向維持 §2 所述邊界。apps/server、NestJS、Three.js、Playwright 尚未導入。
+
+### TASK-012 命中與選取（TD-HIT-01～09）
+
+renderer-2d 在同一 Canvas 追蹤主滑鼠指標，最大偏移超過 4 CSS px 或畫面失效即取消。僅反向查詢最後成功繪製的正常路徑，跳過高亮。先以頂點包圍盒外擴 5 CSS px 篩選，再把有限 binary64 螢幕值換成 2⁻¹⁰⁷⁴ 單位的 BigInt，以內積、外積和射線穿越判斷閉合線段距離及填色內部。這只保留投影後精度。線性掃描尚未驗證大型場景效能。
+
+Web 依連線序號、畫面有效性及最新可見投影驗證命中，之後才解析 Alt。selection.ts 保存凍結的有序 ID 集合，與清單共用選取規則。刪層時在最早受影響位置以父項取代相關選取。選取與單筆編輯共用同步 prepare、accept、publish 邊界，無變化即沿用原集合。未提供批次交易或空間索引。
 
 ### TASK-011 工作階段（TD-EDIT-01～09）
 
@@ -201,7 +207,7 @@ flowchart TD
 
 圖中歷史只記錄成功且屬於歷史範圍的交易，與正式提交保持一致。選單、屬性編輯及清單也可直接送出 Command；畫布輸入先經 interaction 解讀。Renderer 以穩定識別對應圖形，收到提交結果後更新或重建投影，不反向寫入模型。Undo/Redo 走相同投影更新路徑。
 
-中鍵 Pan 與游標中心 Zoom 只更新 View Transform（INT-002～003）。選取、hover、操作模式及未完成繪圖預覽屬操作或視圖狀態，原則上不改正式幾何。清單與畫布共用選取狀態；Filter 與分頁的作用範圍、持久化及歷史語意待確認。Hit Test 可由視圖提供候選識別，再由 interaction 與 geometry-core 依正式幾何及已確認規則判定；容許範圍、優先順序與空間索引 TBD。
+中鍵 Pan 與游標中心 Zoom 只更新 View Transform（INT-002～003）。選取、hover、操作模式及未完成繪圖預覽屬操作或視圖狀態，原則上不改正式幾何。清單與畫布共用選取狀態；Filter 與分頁的作用範圍、持久化及歷史語意待確認。桌面滑鼠命中與選取已依 TASK-012 實作。
 
 ## 7. 高精度數值與渲染邊界（預計）
 
@@ -330,3 +336,4 @@ Constraint Engine 正式開發前必須完成 Numerical Robustness Validation，
 - 0.11.0（2026-12-29，Draft）009E 合併，009F 集合來源、操作委派及分層驗證。
 - 0.12.0（2026-12-29，Draft）TASK-010 新增 2D Renderer 與 Web 投影邊界。
 - 0.13.0（2026-12-30，Draft）TASK-011 工作階段快照與 Renderer 接受邊界。
+- 0.14.0（2026-12-30，Draft）TASK-012 已繪製路徑命中及不可變多選。
