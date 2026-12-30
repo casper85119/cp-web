@@ -31,13 +31,25 @@ def listing(path):
     raise ValueError('pagination exceeded')
 
 
+def authorized_branch(branch):
+    mode = os.environ.get('PAGES_AUTH_MODE', '')
+    if mode in ('', 'allowlist'):
+        return (re.fullmatch(r'task-[a-z0-9]+(?:-[a-z0-9]+)*', branch) is not None
+                and branch in os.environ.get('ALLOWED', '').split())
+    if mode == 'task-pattern':
+        return re.fullmatch(
+            r'task-(?:[0-9]{3}[a-z]?|infra-[0-9]{3})-[a-z0-9]+(?:-[a-z0-9]+)*',
+            branch) is not None
+    print('::warning::Invalid PAGES_AUTH_MODE. Preview authorization denied.')
+    return False
+
+
 def trusted(pr):
     head, base = pr['head'], pr['base']
     branch = head['ref']
     return (pr['state'] == 'open' and base['ref'] == 'main'
             and all((ref.get('repo') or {}).get('id') == RID for ref in (head, base))
-            and re.fullmatch(r'task-[a-z0-9]+(?:-[a-z0-9]+)*', branch)
-            and branch in os.environ.get('ALLOWED', '').split())
+            and authorized_branch(branch))
 
 
 def current():

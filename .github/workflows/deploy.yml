@@ -16,6 +16,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  PAGES_AUTH_MODE: ${{ vars.PAGES_AUTH_MODE }}
   ALLOWED: ${{ vars.PAGES_TASK_BRANCHES }}
 
 jobs:

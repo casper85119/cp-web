@@ -25,4 +25,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number || '0' }}
+          PAGES_AUTH_MODE: ${{ vars.PAGES_AUTH_MODE }}
           ALLOWED: ${{ vars.PAGES_TASK_BRANCHES }}

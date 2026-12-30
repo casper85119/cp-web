@@ -163,6 +163,14 @@ class Policy(unittest.TestCase):
             with patch.dict(jobs[0], {field:value}), self.assertRaises(ValueError):
                 ci.identity(self.ref)
 
+        with patch.dict(os.environ, PAGES_AUTH_MODE='task-pattern', ALLOWED=''):
+            ref = ci.target(MAIN, self.pr)
+            for route, bad in [('git/commits/', dict(parents=[dict(sha=HEAD), dict(sha=MAIN)])),
+                               ('compare/', dict(behind_by=1)), ('contents/', dict(sha='other'))]:
+                api.side_effect = lambda path: bad if path.startswith(route) else response(path)
+                with self.subTest(route=route), self.assertRaises(ValueError):
+                    ci.identity(ref)
+
     @patch('provenance.identity', return_value=dict(run=5, attempt=1, sequence=3))
     @patch('provenance.api')
     def test_artifact(self, api, identity):
@@ -175,6 +183,20 @@ class Policy(unittest.TestCase):
             ci.candidate(self.ref,None)
         with self.assertRaises(ValueError):
             ci.candidate(self.ref,dict(sequence=4,attempt=1))
+
+        source = dict(id=5, repository_id=ci.RID, head_repository_id=ci.RID, head_sha=HEAD)
+        artifact = dict(id=17, name='static-5-1', expired=False, workflow_run=source,
+                        size_in_bytes=10, digest='invalid')
+        api.return_value = dict(total_count=1, artifacts=[artifact])
+        with patch('provenance.download', return_value=b'bad digest') as download:
+            for obj, field, value in [(source, 'id', 6), (source, 'head_repository_id', 1),
+                                      (source, 'head_sha', MAIN), (artifact, 'size_in_bytes', LIMIT+1)]:
+                with patch.dict(obj, {field: value}), self.assertRaises(ValueError):
+                    ci.candidate(self.ref, None)
+            download.assert_not_called()
+            with self.assertRaises(ValueError):
+                ci.candidate(self.ref, None)
+            download.assert_called_once_with(17)
 
     @patch('publish.api')
     @patch('publish.candidate')
