@@ -60,15 +60,43 @@ def check_refs(fingerprint, records, accepted, closed):
         require(api('pulls/'+n)['state'] == 'closed', 'PR reopened')
 
 
-def comment(n, pr, deployed, state, main):
+def bot_comment(n):
     prefix(n)
     route = f'issues/{n}/comments'
     found = [c for c in listing(route) if c['user']['login'] == 'github-actions[bot]'
              and c['body'].startswith(MARK)]
     require(len(found) < 2, 'ambiguous bot comments')
+    return found
+
+
+def refs_line(pr, main):
+    return (f"Current head `{pr['head']['sha']}` · base `{pr['base']['sha']}` · main `{main}`")
+
+
+def invalidate(n):
+    # Only the publisher creates comments or grants Ready. Re-read live refs even
+    # for delayed events, so they cannot revoke a newer matching publication.
+    found = bot_comment(n)
+    ready = f'**Preview #{n} · CI successful · Ready**'
+    if not found or ready not in found[0]['body']:
+        return
+    pr = api('pulls/'+n)
+    main = _current_main()
+    body = found[0]['body']
+    if trusted(pr) and pr['base']['sha'] == main and refs_line(pr, main) in body:
+        return
+    state = 'Closed · cleanup pending' if pr['state'] == 'closed' else 'Stale · pending reconciliation'
+    body = body.replace(ready, f'**Preview #{n} · {state}**')
+    body = re.sub(r'^Current head .*$', refs_line(pr, main)+'  ', body, flags=re.MULTILINE)
+    api(f"issues/comments/{found[0]['id']}", 'PATCH', body=body)
+
+
+def comment(n, pr, deployed, state, main):
+    found = bot_comment(n)
+    route = f'issues/{n}/comments'
     link = f"{ROOT}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
     body = (f"{MARK}\n**Preview #{n} · {state}**\n\n{SITE}{prefix(n)}\n\n"
-            f"Current head `{pr['head']['sha']}` · base `{pr['base']['sha']}` · main `{main}`  \n"
+            f"{refs_line(pr, main)}  \n"
             f"Last HTTP-confirmed head `{deployed.get('head', 'none')}` · "
             f"tested base `{deployed.get('base', 'none')}`  \n"
             f"[Publisher]({link}) · [CI]({ROOT}/actions/workflows/ci.yml)\n\n"
@@ -107,11 +135,22 @@ def output(**items):
             print(k+'='+str(v), file=stream)
 
 
+def pending_cleanup(tip, last, previous, prs):
+    # An unconfirmed snapshot contributes only PR numbers. Never promote its
+    # content or assume a cleanup succeeded before deployment and HTTP checks.
+    if not tip or tip == last:
+        return set()
+    desired = load(tip)[0]
+    pending = (set(desired['sites']) | set(desired['closed'])) - set(previous) - {'0'}
+    return {n for n in pending - prs.keys() if api('pulls/'+n)['state'] == 'closed'}
+
+
 def prepare():
     tip = fetch()
     previous, closed, last = baseline(tip)
     main, prs = current()
     notify(prs, previous, closed, [], 'Pending', main)
+    closed = closed | pending_cleanup(tip, last, previous, prs)
     sites, closed, accepted, failed = reconcile(main, prs, previous, closed)
     fingerprint = watch(main, prs)
     unchanged = sites == previous and last and set(load(last)[0]['closed']) == closed
@@ -166,6 +205,10 @@ def report():
         main, prs = current()
         require(watch(main, prs) == os.environ['REFS'])
         notify(prs, sites, set(manifest['closed']), accepted, 'Ready', main)
+        # Close the race where the independent invalidator ran just before our PATCH.
+        for n in accepted:
+            if n != '0':
+                invalidate(n)
     except ERRORS:
         main, prs = current_unpinned()
         prior, closed, _ = baseline(fetch())
@@ -174,13 +217,24 @@ def report():
     require(not json.loads(os.environ['FAILED']), 'unavailable targets, check CI and reconcile')
 
 
+def _current_main():
+    return api('git/ref/heads/main')['object']['sha']
+
+
 def current_unpinned():
-    main = api('git/ref/heads/main')['object']['sha']
+    main = _current_main()
     return main, {str(p['number']): p for p in listing('pulls?state=open')}
 
 
 def run():
-    if sys.argv[1] == 'prepare':
+    if sys.argv[1] == 'invalidate':
+        number = os.environ['PR_NUMBER']
+        if number == '0':
+            for pr in listing('pulls?state=open&base=main'):
+                invalidate(str(pr['number']))
+        else:
+            invalidate(number)
+    elif sys.argv[1] == 'prepare':
         for retry in range(2):
             try:
                 prepare()

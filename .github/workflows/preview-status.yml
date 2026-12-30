@@ -1,0 +1,28 @@
+name: Invalidate preview readiness
+on:
+  push:
+    branches: [main]
+  pull_request_target:
+    types: [synchronize, edited, closed, reopened]
+
+permissions: {}
+jobs:
+  invalidate:
+    if: >-
+      github.repository_id == '1509586505' && vars.PAGES_ACTIVATED == 'true' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: python3 -B .github/pages/publish.py invalidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '0' }}
+          ALLOWED: ${{ vars.PAGES_TASK_BRANCHES }}

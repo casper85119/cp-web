@@ -121,12 +121,17 @@ def candidate(ref, previous):
             and source['repository_id'] == source['head_repository_id'] == RID
             and source['head_sha'] == ref['head'] and 0 < artifact['size_in_bytes'] <= LIMIT)
     aid = int(artifact['id'])
+    data = download(aid)
+    files = unpack(data, artifact['digest'])
+    validate_site(files, ref['pr'], ref['head'])
+    return dict(**info, artifact=aid, digest=artifact['digest']), files
+
+
+def download(aid):
     with subprocess.Popen(['gh', 'api', f'repos/{REPO}/actions/artifacts/{aid}/zip'],
                           stdout=subprocess.PIPE) as proc:
         data = proc.stdout.read(LIMIT+1)
         if len(data) > LIMIT:
             proc.kill()
         require(proc.wait() == 0)
-    files = unpack(data, artifact['digest'])
-    validate_site(files, ref['pr'], ref['head'])
-    return dict(**info, artifact=aid, digest=artifact['digest']), files
+    return data

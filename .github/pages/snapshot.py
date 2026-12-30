@@ -4,7 +4,7 @@ import os
 import subprocess
 
 from provenance import ROOT, api
-from site_files import MANIFEST, digest, prefix, require, validate_names, validate_site, write_tree
+from site_files import MANIFEST, digest, prefix, require, validate_names, validate_site, write_tree, read_tree
 
 BRANCH = 'refs/heads/gh-pages'
 CONTEXT = 'cp-web/verified-pages'
@@ -46,7 +46,7 @@ def assemble(sites, closed, confirmed):
     return files
 
 
-def load(sha):
+def tree_files(sha):
     rows = git('ls-tree', '-rlz', sha).split(b'\0')[:-1]
     blobs = {}
     for row in rows:
@@ -55,7 +55,15 @@ def load(sha):
         require(mode == '100644' and kind == 'blob', 'unexpected gh-pages entry')
         blobs[name] = (oid, int(length))
     validate_names(((k, v[1]) for k, v in blobs.items()), True)
-    files = {k: git('cat-file', 'blob', v[0]) for k, v in blobs.items()}
+    return {k: git('cat-file', 'blob', v[0]) for k, v in blobs.items()}
+
+
+def load(sha):
+    files = tree_files(sha)
+    return decode(files)
+
+
+def decode(files):
     manifest = json.loads(files[MANIFEST])
     sites = {}
     for n, record in manifest['sites'].items():
@@ -88,29 +96,32 @@ def baseline(tip):
     # A push may have succeeded without the Pages deployment ever reaching HTTP.
     last = manifest['previous']
     if not last:
-        return {}, closed, ''
+        return {}, set(), ''
     require(confirmed(last))
     git('merge-base', '--is-ancestor', last, tip)
-    return load(last)[1], closed, last
+    prior, sites = load(last)
+    return sites, set(prior['closed']), last
 
 
 def stage(directory, files, tip):
     write_tree(directory, files)
-    # Separate temporary index. Neither the trusted checkout nor the site contains .git.
-    os.environ['GIT_INDEX_FILE'] = str(directory.parent/'index')
-    try:
-        git('read-tree', '--empty')
-        git('--work-tree='+str(directory), 'add', '--force', '--all', '--', '.')
-        tree = git('write-tree').decode().strip()
-    finally:
-        del os.environ['GIT_INDEX_FILE']
-    if tip and git('rev-parse', tip+'^{tree}').decode().strip() == tree:
-        return tip
-    parent = ['-p', tip] if tip else []
-    sha = git('-c', 'user.name=github-actions[bot]', '-c',
-              'user.email=41898282+github-actions[bot]@users.noreply.github.com',
-              'commit-tree', tree, *parent, '-m', 'Reconcile Pages snapshot').decode().strip()
-    require(encode(load(sha)[0]) == files[MANIFEST])
+    # Raw blobs bypass attributes, clean filters and autocrlf. Never touch the checkout index.
+    index = bytearray()
+    for name, data in files.items():
+        oid = git('hash-object', '--no-filters', '-w', '--stdin', data=data).strip()
+        index.extend(b'100644 ' + oid + b'\t' + name.encode('ascii') + b'\0')
+    env = dict(os.environ, GIT_INDEX_FILE=str(directory.parent/'index'))
+    subprocess.run(['git', 'read-tree', '--empty'], env=env, check=True)
+    subprocess.run(['git', 'update-index', '-z', '--index-info'], input=index, env=env, check=True)
+    tree = subprocess.check_output(['git', 'write-tree'], env=env, text=True).strip()
+    sha = tip
+    if not tip or git('rev-parse', tip+'^{tree}').decode().strip() != tree:
+        parent = ['-p', tip] if tip else []
+        sha = git('-c', 'user.name=github-actions[bot]', '-c',
+                  'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+                  'commit-tree', tree, *parent, '-m', 'Reconcile Pages snapshot').decode().strip()
+    require(tree_files(sha) == files == read_tree(directory, True), 'snapshot bytes differ')
+    decode(files)
     return sha
 
 

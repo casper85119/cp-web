@@ -31,3 +31,9 @@
 ## 本機證據
 
 執行 npm ci、npm run verify 及 `python3 -B -m unittest discover -s .github/pages`。test_pages.py 使用暫存 Git、ZIP 及模擬 API，涵蓋來源、拒絕、共存、競態、重試與狀態。測試不會呼叫真實部署。工作流程須另檢查 YAML、固定 SHA、權限及事件，真實 runner 與 Pages 行為留待整合驗收。
+
+## Round 1 回歸驗證
+
+- confirmed 的網站與 closed 清單一律取自同一提交。未確認的 desired 只提供待查 PR 編號，清理前再查 API。以原始 Git blob 建樹，對新提交與重用 tip 均逐檔比對上傳目錄。
+- preview-status.yml 於 main push 及以 main 為基準的 PR 事件獨立執行，只讀內容、更新原有 bot 留言。它不排入 pages 佇列、不建立 Ready、不寫網站。發布者寫入 Ready 後再次核對。事件派送或 API 故障可能延遲留言，驗收仍須核對即時 Head 和 Base。
+- 執行 `python3 -B -m unittest discover -s .github/pages -p test_round1.py` 可重現部署失敗、清理與重開、Git filter、上傳目錄變動、損壞 ZIP、CRC、跨目標重試及版本失效。使用暫存 Git、實際 ZIP 位元組與模擬 GitHub API。

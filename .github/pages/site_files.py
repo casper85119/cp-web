@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import stat
 import zipfile
+import zlib
+import struct
 
 LIMIT = 32 * 1024 * 1024
 MANIFEST = 'publication.json'
@@ -65,6 +67,14 @@ def read_tree(root, snapshot=False):
 
 def unpack(data, expected):
     require(len(data) <= LIMIT and digest(data) == expected, 'artifact digest mismatch')
+    try:
+        return read_zip(data)
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, struct.error,
+            EOFError, NotImplementedError, RuntimeError, OverflowError) as error:
+        raise ValueError('invalid static archive') from error
+
+
+def read_zip(data):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         entries = archive.infolist()
         validate_names((item.orig_filename, item.file_size) for item in entries)
