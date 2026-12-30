@@ -61,8 +61,8 @@ cp-web/
 - main.tsx 使用 createRoot 與 StrictMode 掛載 App；App.tsx 提供唯讀 Geometry Viewer。
 - TypeScript 設定區分瀏覽器程式與 Node 建置設定，根 tsconfig 引用兩者；Vite base 為 /cp-web；ESLint 檢查 TS/TSX 與 React Hooks。
 - 根目錄使用 Vitest 5 執行測試。根 dev/build 腳本委派前端；前端 build 為 tsc -b && vite build，另有 lint、preview，無 test 腳本。
-- 專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 與 Pages 部署從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
-- deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。CI 與 Pages 部署各自觸發，部署不會等待 CI 通過。
+- 專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
+- CI 在 main 驗證正式版本，在 PR 先驗合併結果，再驗精確 Head。deploy.yml 只從受信任 main 執行，啟用後依 GitHub API 驗證候選，序列化發布完整 GitHub Pages 網站。詳見下方發布架構。
 - 已實作 @cp-web/application-core → @cp-web/geometry-core → @cp-web/domain-model → @cp-web/shared → decimal.js。上述四個核心 workspace 各以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。renderer-2d 另有兩個公開入口，@cp-web/renderer-2d 提供純函式，@cp-web/renderer-2d/browser 提供 PixiJS 瀏覽器整合。跨套件只可使用公開入口，禁止深層匯入，依賴方向維持 §2 所述邊界。apps/server、NestJS、Three.js、Playwright 尚未導入。
 
 ### TASK-012 命中與選取（TD-HIT-01～09）
@@ -337,3 +337,11 @@ Constraint Engine 正式開發前必須完成 Numerical Robustness Validation，
 - 0.12.0（2026-12-29，Draft）TASK-010 新增 2D Renderer 與 Web 投影邊界。
 - 0.13.0（2026-12-30，Draft）TASK-011 工作階段快照與 Renderer 接受邊界。
 - 0.14.0（2026-12-30，Draft）TASK-012 已繪製路徑命中及不可變多選。
+
+## GitHub Pages 發布架構
+
+依 [TASK-INFRA-001](docs/tasks/TASK-INFRA-001.md) 與[操作手冊](docs/pages.md)，CI 僅有 contents read。PR 先測 GitHub 合併結果，再於獨立 runner 建置同一 PR 的精確 Head。兩者都執行完整驗證，不保留 checkout 憑證或共用快取。Vite 只接受數字 PR 與完整 SHA，產出靜態 version.json。預覽徽章使用建置常數，不依賴執行時 API。
+
+受信任的 main 流程不執行 PR 程式或下載內容。provenance.py 由 API 核對工作流程、兩項 job、合併父節點、分支及 Artifact。site_files.py 驗證檔案樹與 ZIP。snapshot.py 將已驗證的靜態檔及 publication.json 組成 gh-pages 提交。publish.py 每次重新比對所有目標。只有 deploy job 使用 Pages 與 OIDC，report 以獨立 HTTP 核對與提交狀態記錄已確認版本。輸出分支不合回 main。
+
+正式版與預覽共用 origin，預覽 JavaScript 具相同來源權限。只允許受信任的分支作者。引入登入、敏感儲存或祕密之前須重評來源隔離。V3.1 持續有效，V3.2 等待 Owner 真實整合驗收。
