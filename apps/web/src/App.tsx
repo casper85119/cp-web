@@ -62,7 +62,7 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
     </aside>
     <footer>{environment.primaryUnit} │ X {cursor ? cursor.x.toFixed(4) : '—'}  Y {cursor ? cursor.y.toFixed(4) : '—'}
       <span>{status?.scale.toFixed(2) ?? '—'} px/mm</span>
-      <i>Shift add · Ctrl subtract · Alt layer · Wheel to zoom · Middle drag to pan</i>
+      <i>Drag from blank → Window · ← Crossing · Shift add · Ctrl subtract · Alt layer · Wheel zoom · Middle pan</i>
     </footer>
   </>
 }

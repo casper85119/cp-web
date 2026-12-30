@@ -6,7 +6,8 @@ import { empty, reduceSelection, summary } from '../apps/web/src/selection.ts'
 const ic = loadSample('IC Package')
 const gallery = loadSample('Shape Gallery')
 const camera = { x: 90, y: 65, scale: 40 }
-const [board, outline, , lead] = ic.items!
+const [board, outline] = ic.items!
+const lead = ic.items!.find(i => i.kind === 'lead')!
 const square = [xy(0, 0), xy(40, 0), xy(40, 40), xy(0, 40)]
 const contour = { path: square, item: board, fill: false, highlight: false }
 
@@ -42,10 +43,11 @@ test('closing edge, corner, repeated and tiny edges, extreme and invalid coordin
 })
 
 test('normal order wins over overlays, interior and repeated hits', () => {
-  const paths = commands(ic.items!, camera, [lead])
+  const paths = commands(ic.items!, camera, [ic.items![3]])
   const layers = paths.filter(p => p.item.kind === 'land' && !p.highlight)
+  expect(hitTest(layers, xy(-70, -25))).toEqual({ kind: 'hit', target: layers[1].item })
   const p = xy(camera.x - 4 * camera.scale, camera.y - 2.25 * camera.scale)
-  for (let i = 0; i < 2; i++) expect(hitTest(paths, p)).toEqual({ kind: 'hit', target: layers[1].item })
+  for (let i = 0; i < 2; i++) expect(hitTest(paths, p)).toEqual({ kind: 'hit', target: lead })
   const filled = { ...contour, item: lead, fill: true }
   const upper = { ...filled, item: outline, path: square.map(v => xy(v.x + 25, v.y)) }
   expect(hitTest([filled, upper], xy(20, 20))).toEqual({ kind: 'hit', target: outline })
@@ -65,7 +67,7 @@ test('explicit siblings, unique overlays, immutable targets, summary and exact s
   expect(reduceSelection(both, parent, subtract)).toBe(both)
   expect(reduceSelection(both, b, add)).toBe(both)
   expect(reduceSelection(both, parent, add)).toEqual(first)
-  expect(commands(ic.items!, camera, both).filter(c => c.highlight).map(c => c.item)).toEqual([lead, a, b])
+  expect(commands(ic.items!, camera, both).filter(c => c.highlight).map(c => c.item)).toEqual([a, b, lead])
   expect(summary(ic.rows.filter(r => both.some(t => t.id === r.id && t.layerId === r.layerId))))
     .toEqual({ 'Selected targets': 3, lead: 1, 'Layer · Top': 1, 'Layer · Soldermask_Top': 1 })
 })

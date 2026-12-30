@@ -2,7 +2,10 @@ import { finite, type XY } from './camera.ts'
 import type { Target } from './index.ts'
 
 export type Modifiers = Readonly<{ shiftKey: boolean, ctrlKey: boolean, altKey: boolean, metaKey: boolean }>
-export type PickResult = { kind: 'hit', target: Target } | { kind: 'miss' } | { kind: 'invalid' }
+export type BoxResult = { kind: 'box', window: boolean, tests: readonly { target: Target, match: boolean }[] }
+type Invalid = { kind: 'invalid', reason?: string }
+type PointResult = { kind: 'hit', target: Target } | { kind: 'miss' } | Invalid
+export type PickResult = BoxResult | PointResult
 export type PickHandler = (result: PickResult, keys: Modifiers, current: () => boolean) => void
 type Path = { path: readonly XY[], fill: boolean, highlight: boolean, item: Target }
 
@@ -52,7 +55,7 @@ function matches({ path, fill }: Path, p: XY) {
   return inside
 }
 
-export function hitTest(paths: readonly Path[], point: XY): PickResult {
+export function hitTest(paths: readonly Path[], point: XY): PointResult {
   try {
     finite(point.x)
     finite(point.y)
@@ -62,7 +65,57 @@ export function hitTest(paths: readonly Path[], point: XY): PickResult {
     }
     return { kind: 'miss' }
   } catch (error) {
-    if (error instanceof RangeError) return { kind: 'invalid' }
+    if (error instanceof RangeError) return { kind: 'invalid', reason: String(error) }
+    throw error
+  }
+}
+
+// Segment vs rectangle separating axes: X, Y and the segment normal.
+// Exact signed areas also give the half-open ray test at the top-left corner.
+function crosses({ path, fill }: Path, left: number, top: number, right: number, bottom: number) {
+  const x = units(left), y = units(top), w = units(right) - x, h = units(bottom) - y
+  let a = path[path.length - 1], inside = false
+  for (const b of path) {
+    if (Math.max(a.x, b.x) >= left && Math.min(a.x, b.x) <= right &&
+        Math.max(a.y, b.y) >= top && Math.min(a.y, b.y) <= bottom) {
+      const ax = units(a.x) - x, ay = units(a.y) - y
+      const dx = units(b.x) - x - ax, dy = units(b.y) - y - ay
+      const area = ax * dy - ay * dx
+      const horizontal = -dy * w, vertical = dx * h
+      const min = area + (horizontal < 0n ? horizontal : 0n) + (vertical < 0n ? vertical : 0n)
+      const max = area + (horizontal > 0n ? horizontal : 0n) + (vertical > 0n ? vertical : 0n)
+      if (min <= 0n && max >= 0n) return true
+    }
+    if (fill && (a.y > top) !== (b.y > top)) {
+      const area = (units(a.x) - x) * (units(b.y) - y) - (units(a.y) - y) * (units(b.x) - x)
+      if ((area > 0n) === (b.y > a.y)) inside = !inside
+    }
+    a = b
+  }
+  return inside
+}
+
+export function boxTest(paths: readonly Path[], start: XY, end: XY): BoxResult | Invalid {
+  try {
+    const left = finite(Math.min(start.x, end.x)), right = finite(Math.max(start.x, end.x))
+    const top = finite(Math.min(start.y, end.y)), bottom = finite(Math.max(start.y, end.y))
+    if (left === right || top === bottom) return { kind: 'invalid' }
+    const window = end.x > start.x
+    const tests = []
+    for (const command of paths) {
+      if (command.highlight) continue
+      const { path, item } = command
+      if (!path.length) throw new RangeError('Empty path')
+      let contained = true
+      for (const point of path) {
+        const x = finite(point.x), y = finite(point.y)
+        if (x < left || x > right || y < top || y > bottom) contained = false
+      }
+      tests.push({ target: item, match: contained || (!window && crosses(command, left, top, right, bottom)) })
+    }
+    return { kind: 'box', window, tests }
+  } catch (error) {
+    if (error instanceof RangeError) return { kind: 'invalid', reason: String(error) }
     throw error
   }
 }

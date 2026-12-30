@@ -1,6 +1,6 @@
 # CP Web — Product Requirements Document (PRD)
 
-- 文件版本：0.15.0
+- 文件版本：0.16.0
 - 更新日期：2026-12-30
 - 狀態：Draft / 初步需求輪廓（已納入 Demo_1 介面參考與 Object Model 確認規格）
 - 建立日期：2026-12-24
@@ -9,11 +9,19 @@
 - 參考資料：`Demo_1.webp`（FPK Component Printer 介面截圖）、[Object Model 規格](OBJECT_MODEL_SPEC.md)
 - 備註：本文件整理目前已知需求及 Demo_1 可直接觀察到的介面資訊。無法由單張截圖確定的行為以 TBD 標記，不視為已確認規格。
 
+## Paint Order & Box Selection（TASK-012A）
+
+依 [Frozen Spec](docs/tasks/TASK-012A.md) BOX-D01～12，正常繪製由下至上為 Board、Outline、Land、Lead。同類沿用集合及圖層順序。點選反向取第一個命中，高亮與 Alt 不改優先順序。
+
+桌面滑鼠從空白處按住左鍵，最大位移超過 4 CSS px 啟動框選。向右 Window（藍色實線）要求完整包含，向左 Crossing（綠色虛線）接受相交、接觸或包含。Board、Outline 只算輪廓，Lead、Land 包含填色。邊界算入，不套用點選容差。被遮住的有效可見項目仍參與。Land 在 Window 需所有有效可見層符合，Crossing 任一層即可，無可見層時排除。Alt 分層判定。
+
+拖曳只顯示選框，放開時依終點方向及當下修飾鍵一次套用共用選取規則。畫布外終點限於視窗邊界。零面積、Escape、視圖或場景變更取消手勢。從物件開始拖曳不觸發框選或移動。
+
 ## Hit Testing & Selection Foundation（TASK-012）
 
 依 [Frozen Spec](docs/tasks/TASK-012.md) HIT-D01～18，桌面滑鼠左鍵可點選畫布。以輪廓中心線兩側各 5 CSS px（含邊界）及 Lead、Land 填色區為命中範圍，依正常繪製順序取最上方有效可見項目。鎖定仍可選。預設選 Land，按 Alt 選實際命中層，作業系統或瀏覽器可能攔截 Alt 組合鍵。
 
-畫布與清單共用取代、Shift 加選、Ctrl 精確減選。清單直接選該列。Shift+Ctrl 或 Meta 不動作。點空白清空，加減選時點空白維持原狀。同一 Land 與子層互斥，以最新加選為準，兄弟層可並選。多選只顯示總數及各物件與圖層類別數量。選取不改正式資料、視角或 Dirty。框選、拖曳、觸控筆、批次修改及屬性編輯器延後。
+畫布與清單共用取代、Shift 加選、Ctrl 精確減選。清單直接選該列。Shift+Ctrl 或 Meta 不動作。點空白清空，加減選時點空白維持原狀。同一 Land 與子層互斥，以最新加選為準，兄弟層可並選。多選只顯示總數及各物件與圖層類別數量。選取不改正式資料、視角或 Dirty。物件移動、觸控筆、批次修改及屬性編輯器延後。
 
 ## Editor State Foundation（TASK-011）
 
@@ -202,7 +210,7 @@ Dimension 用於標示基本圖形的尺寸。使用者可選擇 Object 的 Comp
 - 顯示 Footprint 的 Object。
 - 顯示 Linear Dimension 與 Leader Dimension。
 - 支援基本圖形繪製。
-- 支援點擊測試（Hit Test）。
+- 支援點擊測試（Hit Test）及桌面滑鼠框選。
 - 支援畫布縮放及按住滑鼠中鍵同向拖曳平移。兩者只改視角（INT-002～003）。
 - 支援使用者與畫布物件的互動。
 - 與 Object List、Dimension 資料及屬性編輯介面同步。
@@ -220,7 +228,6 @@ Dimension 用於標示基本圖形的尺寸。使用者可選擇 Object 的 Comp
 - 陣列型 Object 的定義、排列方式、命名規則及是否以單一父物件管理多個子物件。
 - Canvas 中各顏色、線型及文字樣式的語意。
 - 截圖中括號及其他未定義標記的意義。
-- 框選規則。
 - 非滑鼠裝置的 Hit Test 行為。
 - 格線、吸附（Snap）、輔助線及座標輸入。
 - 大量圖形下的效能目標。
@@ -714,3 +721,4 @@ cp-web/
 | 0.13.0 | 2026-12-29 | TASK-010 唯讀 Geometry Viewer 與示例範圍。 |
 | 0.14.0 | 2026-12-30 | TASK-011 工作階段編輯、選取與捨棄行為。 |
 | 0.15.0 | 2026-12-30 | TASK-012 畫布命中、清單同步與多選。 |
+| 0.16.0 | 2026-12-30 | TASK-012A 繪製順序與框選。 |

@@ -1,5 +1,5 @@
 import { Application, Graphics, RendererType } from 'pixi.js'
-import { hitTest, type PickHandler, box, prepare, fit, type Status, pan, resize, world, xy, zoom, type Item, type Target, type XY, type Camera } from './index.ts'
+import { boxTest, hitTest, type PickHandler, box, prepare, fit, type Status, pan, resize, world, xy, zoom, type Item, type Target, type XY, type Camera } from './index.ts'
 import { guarded } from './events.ts'
 
 const colors = {
@@ -18,17 +18,42 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
   let camera: Camera = { x: 0, y: 0, scale: 40 }, size = xy(0, 0)
   type Frame = ReturnType<typeof prepare>
   let accepted: Frame | undefined
-  let click: { id: number, start: XY, frame: Frame, left: number, top: number } | undefined
+  type Gesture = {
+    id: number, start: XY, frame: Frame, rect: DOMRect, dpr: number,
+    mode: 'blank' | 'object' | 'box'
+  }
+  let gesture: Gesture | undefined
+  const overlay = document.createElement('div')
+  overlay.setAttribute('aria-hidden', 'true')
+  overlay.style.cssText = 'position:absolute;pointer-events:none;box-sizing:border-box'
+  let layoutFrame: number | undefined
   let pointer: XY | undefined, drag: { id: number, p: XY } | undefined
   const canvas = document.createElement('canvas')
   let boxes = items.map(i => box(i.bounds))
-  function cancelClick() {
-    const id = click?.id
-    click = undefined
+  function cancelGesture() {
+    const id = gesture?.id
+    gesture = undefined
+    if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame)
+    layoutFrame = undefined
+    overlay.remove()
     if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
   }
+  function current(g: Gesture) {
+    const r = canvas.getBoundingClientRect()
+    return g.frame === accepted && ready() && g.dpr === devicePixelRatio &&
+      g.rect.left === r.left && g.rect.top === r.top && g.rect.width === r.width && g.rect.height === r.height
+  }
+  function checkLayout() {
+    if (gesture && !current(gesture)) cancelGesture()
+  }
+  // Sibling reflow can move the canvas without a resize or attribute mutation.
+  // Check position only during capture, without scheduling any WebGL redraw.
+  const watchLayout = guarded(signal, error, () => {
+    checkLayout()
+    if (gesture) layoutFrame = requestAnimationFrame(watchLayout)
+  })
   function release() {
-    cancelClick()
+    cancelGesture()
     const id = drag?.id
     drag = undefined
     if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
@@ -52,7 +77,7 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     status({ scale: camera.scale, limited, cursor: pointer ? world(camera, pointer) : undefined })
   }
   function draw() {
-    cancelClick()
+    cancelGesture()
     accepted = undefined
     if (!initialized || disposed || !host.clientWidth || !host.clientHeight) return
     try {
@@ -110,7 +135,7 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
         error('Renderer changed during draw')
         return false
       }
-      cancelClick()
+      cancelGesture()
       accepted = frame
       items = next
       boxes = frame.boxes
@@ -144,6 +169,7 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     host.append(canvas)
     listen('wheel', e => {
       e.preventDefault()
+      cancelGesture()
       const p = local(e)
       camera = zoom(camera, p, e.deltaY, e.deltaMode, size.y)
       pointer = p
@@ -151,17 +177,26 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
       draw()
     })
     listen('mousedown', e => {
-      if (e.button !== 0) cancelClick()
+      if (e.button !== 0) cancelGesture()
       if (e.button === 1) e.preventDefault()
     })
     listen('pointerdown', e => {
       if (app.renderer.resolution !== devicePixelRatio) draw()
-      cancelClick()
+      cancelGesture()
       if (drag || e.pointerType !== 'mouse' || !e.isPrimary) return
       if (e.button === 0 && e.buttons === 1 && accepted && ready()) {
-        const { left, top } = canvas.getBoundingClientRect()
+        const rect = canvas.getBoundingClientRect(), start = local(e)
+        if (start.x < 0 || start.y < 0 || start.x >= rect.width || start.y >= rect.height) return
+        const result = hitTest(accepted.paths, start)
+        if (result.kind === 'invalid') {
+          const frame = accepted
+          pick(result, e, () => accepted === frame && ready())
+          return
+        }
         canvas.setPointerCapture(e.pointerId)
-        click = { id: e.pointerId, start: local(e), frame: accepted, left, top }
+        gesture = { id: e.pointerId, start, frame: accepted, rect, dpr: devicePixelRatio,
+          mode: result.kind === 'hit' ? 'object' : 'blank' }
+        layoutFrame = requestAnimationFrame(watchLayout)
         return
       }
       if (e.button !== 1) return
@@ -170,14 +205,37 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
       canvas.setPointerCapture(e.pointerId)
       drag = { id: e.pointerId, p }
     })
-    function within(start: XY, event: PointerEvent) {
-      const p = local(event)
-      return Math.hypot(p.x - start.x, p.y - start.y) <= 4
+    function advance(g: Gesture, e: PointerEvent) {
+      if (!current(g) || !e.isPrimary || e.pointerType !== 'mouse') return false
+      for (const sample of [...(e.getCoalescedEvents?.() ?? []), e]) {
+        if (sample !== e && sample.buttons !== 1) return false
+        const p = local(sample)
+        if (Math.hypot(p.x - g.start.x, p.y - g.start.y) > 4) {
+          if (g.mode === 'object') return false
+          g.mode = 'box'
+        }
+      }
+      return true
+    }
+    function clamp(p: XY) {
+      return xy(Math.max(0, Math.min(size.x, p.x)), Math.max(0, Math.min(size.y, p.y)))
+    }
+    function preview(start: XY, end: XY) {
+      const window = end.x > start.x
+      Object.assign(overlay.style, {
+        left: Math.min(start.x, end.x) + 'px', top: Math.min(start.y, end.y) + 'px',
+        width: Math.abs(end.x - start.x) + 'px', height: Math.abs(end.y - start.y) + 'px',
+        border: window ? '2px solid #469aff' : '2px dashed #38df93',
+        background: window ? '#469aff29' : '#38df9329'
+      })
+      if (!overlay.parentNode) host.append(overlay)
     }
     listen('pointermove', e => {
-      const pendingClick = click
-      if (pendingClick?.id === e.pointerId && (e.buttons !== 1 || !within(pendingClick.start, e) ||
-          e.getCoalescedEvents?.().some(sample => !within(pendingClick.start, sample)))) cancelClick()
+      const g = gesture
+      if (g?.id === e.pointerId) {
+        if (e.buttons !== 1 || !advance(g, e)) cancelGesture()
+        else if (g.mode === 'box') preview(g.start, clamp(local(e)))
+      }
       const p = local(e)
       pointer = p.x >= 0 && p.y >= 0 && p.x < size.x && p.y < size.y ? p : undefined
       if (drag?.id === e.pointerId) {
@@ -195,19 +253,24 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
       listen(type, e => {
         if (e.pointerId === drag?.id) release()
         if (type === 'pointerup' && app.renderer.resolution !== devicePixelRatio) draw()
-        if (!click || click.id !== e.pointerId) return
-        const { frame, start, left, top } = click
-        cancelClick()
-        if (type !== 'pointerup' || e.button !== 0 || e.buttons !== 0 ||
-            !e.isPrimary || e.pointerType !== 'mouse' || !within(start, e)) return
-        const rect = canvas.getBoundingClientRect()
+        if (!gesture || gesture.id !== e.pointerId) return
+        const g = gesture
+        cancelGesture()
+        if (type !== 'pointerup' || e.button !== 0 || e.buttons !== 0 || !advance(g, e)) return
         const p = local(e)
-        const current = () => frame === accepted && ready()
-        if (left !== rect.left || top !== rect.top || p.x < 0 || p.y < 0 ||
-            p.x >= rect.width || p.y >= rect.height || !current()) return
-        pick(hitTest(frame.paths, p), e, current)
+        if (g.mode === 'box') {
+          const end = clamp(p)
+          if (g.start.x === end.x || g.start.y === end.y) return
+          pick(boxTest(g.frame.paths, g.start, end), e, () => current(g))
+        } else if (p.x >= 0 && p.y >= 0 && p.x < g.rect.width && p.y < g.rect.height) {
+          pick(hitTest(g.frame.paths, p), e, () => current(g))
+        }
       })
     }
+    window.addEventListener('keydown', guarded<KeyboardEvent>(signal, error, e => {
+      if (gesture && e.key === 'Escape') cancelGesture()
+    }), { signal })
+    window.addEventListener('scroll', guarded(signal, error, checkLayout), { signal, capture: true })
     window.addEventListener('blur', guarded(signal, error, release), { signal })
     window.addEventListener('resize', draw, { signal })
     function watchResolution() {
@@ -222,5 +285,5 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     draw()
   }
   queueMicrotask(() => { if (!disposed) void init().catch(error) })
-  return { dispose, ready, accept, fit() { pending = true; draw() } }
+  return { dispose, ready, accept, fit() { cancelGesture(); pending = true; draw() } }
 }

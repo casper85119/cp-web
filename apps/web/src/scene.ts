@@ -35,7 +35,7 @@ export function project(collection: ObjectCollection) {
       items.push({ kind, id, components: worldComponents(object.placedShape), bounds: shapeWorldBounds(object.placedShape) })
     }
   }
-  const order = { board: 0, outline: 1, lead: 2, land: 3 }
+  const order = { board: 0, outline: 1, land: 2, lead: 3 }
   items.sort((a, b) => order[a.kind] - order[b.kind])
   items.forEach(item => box(item.bounds))
   rows.forEach(Object.freeze)

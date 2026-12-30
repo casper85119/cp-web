@@ -1,4 +1,4 @@
-import { empty, reconcile, reduceSelection, same, type Selection } from './selection.ts'
+import { boxTargets, reduceBatch, empty, reconcile, reduceSelection, same, type Selection } from './selection.ts'
 import {
   addCollectionObject, removeCollectionObject, updateCollectionObject,
   type CollectionObjectOperation,
@@ -82,7 +82,16 @@ export function createEditor(sample: Sample) {
       }, message => {
         if (epoch === token) fatal(message)
       }, (result, keys, currentFrame) => {
-        if (epoch !== token || busy || result.kind === 'invalid' || !currentFrame()) return
+        if (epoch !== token || busy || !currentFrame() || !state.scene.items) return
+        if (result.kind === 'invalid') {
+          if (result.reason) publish({ ...state, rejection: result.reason })
+          return
+        }
+        if (result.kind === 'box') {
+          const targets = boxTargets(result, state.scene.items, keys.altKey)
+          if (targets && currentFrame()) applySelection(reduceBatch(state.selection, targets, keys))
+          return
+        }
         const hit = result.kind === 'hit' ? result.target : undefined
         if (hit && !state.scene.items?.some(item => same(item, hit))) return
         select(hit && !keys.altKey ? { id: hit.id } : hit, keys)
@@ -96,8 +105,11 @@ export function createEditor(sample: Sample) {
   function select(target?: Target, keys?: Partial<Modifiers>) {
     const { scene } = state
     if (busy || !scene.items || !view || (target && !scene.rows.some(row => same(row, target)))) return
-    const selection = reduceSelection(state.selection, target, keys)
-    if (selection === state.selection) return
+    applySelection(reduceSelection(state.selection, target, keys))
+  }
+  function applySelection(selection: Selection) {
+    const { scene } = state
+    if (busy || !view || !scene.items || selection === state.selection) return
     const token = epoch
     busy = true
     try {
