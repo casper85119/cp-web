@@ -213,3 +213,11 @@ footer {
 footer span {
   margin-left: 24px;
 }
+
+header .preview {
+  background: #ffda86;
+  color: #182439;
+  font: 600 12px/1.4 monospace;
+  padding: 5px 9px;
+  border-radius: 5px;
+}

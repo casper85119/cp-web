@@ -65,7 +65,7 @@ cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需�
 
 以 `main` 為目標的 PR、推送至 `main` 或手動觸發會啟動 CI。CI 在 `npm ci` 後以獨立步驟執行各項檢查，項目與順序須和 `verify` 保持一致。
 
-專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 與 Pages 部署從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
+專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
 
 首次安裝、鎖定檔更新後或需要乾淨安裝時，從根目錄執行 `npm ci`。開發完成後執行 `npm run verify`，依序執行 `npm run typecheck:test`（核心、全部測試與 Benchmark）、`npm run lint`（前端、核心、測試與 Benchmark）、`npm test`、`npm run build`。`verify` 不含安裝步驟，任一檢查失敗即停止並回傳非零結束碼。
 
@@ -117,3 +117,9 @@ P40 適用值域、各類容差、其餘 Undo / Redo 範圍與歷史管理、匯
 
 - 依 OBJECT_MODEL_SPEC §19 與 [Frozen Spec](docs/tasks/TASK-009F.md) 維護集合候選。先驗來源，從集合依 ID 取目標，委派既有專用操作後驗完整集合。禁止外部替換或繞過鎖定。
 - 集合來源不授予正式提交權。交易、歷史 ID 防護、批次修改與自動重連均不在授權內。保留 NRV-009D-01。
+
+## TASK-INFRA-001 與 V3.1
+
+- V3.1 方案 C 以固定 Spec Commit 取得原文並核對 SHA-256 與 Git blob。方案 B 備援須使用人工授權的相同附件。本次另以方案 B 接受[限定範圍審查](docs/reviews/TASK-INFRA-001-ACTIONS-REVIEW.md)，不可擴大解讀。基礎設施另計，保留五項產品任務的品質追蹤。
+- 依[發布手冊](docs/pages.md)執行。修改發布邏輯時加跑 `python3 -B -m unittest discover -s .github/pages`。不得由 Agent 啟用、手動部署、變更保護規則或合併。
+- V3.2 仍為提案，僅於 Owner 完成真實整合驗收後啟用。可見行為須記錄人工驗收、當前 Head、Base、部署版本及網址，另需獨立審查、CI 與人工合併。程式或基準變動後重驗受影響項目。純文件免瀏覽器操作，只有獨立證明功能不變且核實當前身分與 CI，才可沿用先前功能證據。合併後核對 main CI、部署與正式版 SHA。

@@ -19,8 +19,11 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
     return editor.disconnect
   }, [editor, generation])
   const cursor = status?.cursor
+  const preview = import.meta.env.CP_PREVIEW
   return <>
-    <header><b><span>◈</span> CP Web</b><strong>Geometry Viewer</strong><small>DEMO 0.1</small>
+    <header><b><span>◈</span> CP Web</b><strong>Geometry Viewer</strong>
+      {preview ? <a className="preview" href={`https://github.com/casper85119/cp-web/pull/${preview.pr}`}
+        title={preview.sha}>Preview #{preview.pr} · {preview.sha.slice(0, 10)} · Compare SHA on PR</a> : <small>DEMO 0.1</small>}
       <select aria-label="Sample" value={scene.sample} onChange={e => {
         const sample = samples.find(s => s === e.target.value)
         if (sample) editor.change(sample, () => window.confirm('Discard unsaved changes?'))
