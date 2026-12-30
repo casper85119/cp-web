@@ -6,7 +6,8 @@ with sync_playwright() as pw:
                                  args=['--enable-unsafe-swiftshader'])
     page = browser.new_page(viewport={'width': 1440, 'height': 900})
     page.set_default_timeout(10000)
-    page.on('pageerror', lambda error: print('page error', error))
+    page_errors = []
+    page.on('pageerror', lambda error: page_errors.append(error))
     # Instrument only this test page's Vite responses.
     def instrument(route):
         response = route.fetch()
@@ -61,10 +62,26 @@ with sync_playwright() as pw:
       old.dispatchEvent(new PointerEvent('pointermove', {clientX:760,clientY:470}))
       return JSON.stringify(view) === JSON.stringify(editor.snapshot().status)
     }""")
+    # Exclude only the DOM alert overlay from the two canvas captures.
+    capture_style = '[role="alert"] { visibility: hidden !important }'
+    accepted_pixels = canvas.screenshot(style=capture_style)
     run('window.accepted = editor.snapshot()')
     reject = run("update(2,{kind:'resizeObject',parameters:{radius:decimal('1000000')}})")
     assert not reject['ok'] and 'budget' in reject['error']
-    assert run("editor.snapshot().scene === accepted.scene && old.isConnected")
+    page.get_by_role('alert').wait_for()
+    assert canvas.screenshot(style=capture_style) == accepted_pixels
+    assert run("""() => {
+      const current = editor.snapshot()
+      if (old !== document.querySelector('.host canvas') || !accepted.selection ||
+          !accepted.dirty || current.scene !== accepted.scene ||
+          current.selection !== accepted.selection || current.dirty !== accepted.dirty ||
+          !current.rejection?.includes('budget')) return false
+      // Recompute the world point at the same CSS position to detect pan as well as zoom.
+      old.dispatchEvent(new PointerEvent('pointermove', {clientX:760,clientY:470}))
+      const status = editor.snapshot().status
+      return !!status?.cursor && JSON.stringify(status) === JSON.stringify(accepted.status)
+    }""")
+    print('PASS: rejected edit preserved canvas PNG, scene, selection, camera and dirty flag')
     print(run('view'), reject)
     dropdown = page.locator('select')
     page.once('dialog', lambda dialog: dialog.dismiss())
@@ -102,6 +119,10 @@ with sync_playwright() as pw:
     cdp.send('Emulation.setDeviceMetricsOverride', dict(width=1280, height=800, deviceScaleFactor=2, mobile=False))
     page.mouse.move(620, 420)
     page.wait_for_function('document.querySelector(".host canvas").width === 2 * document.querySelector(".host").clientWidth')
+    # Context loss is handled by the renderer and must not escape as a page error.
+    page.close()
+    assert not page_errors, [error.stack or str(error) for error in page_errors]
+    print('PASS: no uncaught page errors')
     print('PASS: Fit, empty, listener cleanup, resize, DPR 2')
     print('PASS: resize, camera, rejection, cancel/discard, context loss and recovery')
     browser.close()

@@ -253,3 +253,41 @@ test('late status and failure from the old renderer cannot change a new sample',
   late()
   expect(e.snapshot()).toBe(next)
 })
+
+test('011-01 throwing subscriber cannot reject an accepted frame or block later notifications', async () => {
+  const e = await setup()
+  const failure = new Error('subscriber failed')
+  const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  const observed = vi.fn(e.snapshot)
+  e.subscribe(() => { throw failure })
+  e.subscribe(observed)
+  try {
+    expect(e.update(id, rename('Accepted'))).toEqual({ ok: true })
+    const accepted = e.snapshot()
+    expect(accepted.scene.collection!.objects[1].common.name).toBe('Accepted')
+    expect(accepted.dirty).toBe(true)
+    expect(accepted.rejection).toBeUndefined()
+    expect(e.view.accept.mock.calls[0][0]).toBe(accepted.scene.items)
+    expect(e.paint).toHaveBeenCalledOnce()
+    expect(observed.mock.results[0].value).toBe(accepted)
+    expect(diagnostic).toHaveBeenCalledWith('Editor subscriber failed', failure)
+
+    expect(e.update(id, rename('')).ok).toBe(false)
+    expect(e.snapshot().scene).toBe(accepted.scene)
+    expect(e.snapshot().rejection).toBeTruthy()
+    expect(e.update(id, rename('Accepted'))).toEqual({ ok: true })
+    expect(e.snapshot().rejection).toBeUndefined()
+    expect(e.paint).toHaveBeenCalledOnce()
+
+    expect(e.update(id, visible(false))).toEqual({ ok: true })
+    const latest = e.snapshot()
+    expect(latest.scene.rows[1].object.common).toMatchObject({ name: 'Accepted', visible: false })
+    expect(e.view.accept.mock.calls[1][0]).toBe(latest.scene.items)
+    expect(e.paint).toHaveBeenCalledTimes(2)
+    expect(e.view.dispose).not.toHaveBeenCalled()
+    expect(observed.mock.results[3].value).toBe(latest)
+    expect(diagnostic).toHaveBeenCalledTimes(4)
+  } finally {
+    diagnostic.mockRestore()
+  }
+})

@@ -61,7 +61,13 @@ export function createEditor(sample: Sample) {
   const listeners = new Set<() => void>()
   function publish(next: State) {
     state = Object.freeze(next)
-    listeners.forEach(listener => listener())
+    for (const listener of listeners) {
+      try {
+        listener()
+      } catch (error) {
+        console.error('Editor subscriber failed', error)
+      }
+    }
   }
   function disconnect() {
     epoch++
@@ -96,6 +102,15 @@ export function createEditor(sample: Sample) {
   function dispatch(edit: Edit) {
     if (busy) return { ok: false, error: 'Reentrant edit' }
     busy = true
+    try {
+      const { nextState, ...result } = attempt(edit)
+      if (nextState) publish(nextState)
+      return result
+    } finally {
+      busy = false
+    }
+  }
+  function attempt(edit: Edit): { ok: boolean, error?: string, nextState?: State } {
     const token = epoch
     const current = view
     const { scene, selection } = state
@@ -105,8 +120,7 @@ export function createEditor(sample: Sample) {
       const collection = candidate(scene.collection, edit)
       if (epoch !== token || !current.ready()) throw new Error('Renderer changed')
       if (collection === scene.collection) {
-        if (state.rejection) publish({ ...state, rejection: undefined })
-        return { ok: true }
+        return { ok: true, nextState: state.rejection ? { ...state, rejection: undefined } : undefined }
       }
       const target = reconcile(collection, selection)
       projecting = true
@@ -115,14 +129,11 @@ export function createEditor(sample: Sample) {
       const accepted = current.accept(next.items, target)
       if (!accepted && epoch === token) fatal('Renderer failed to draw')
       if (!accepted || epoch !== token) return { ok: false, error: state.fatal ?? 'Renderer changed' }
-      publish({ ...state, scene: next, selection: target, dirty: true, rejection: undefined })
-      return { ok: true }
+      return { ok: true, nextState: { ...state, scene: next, selection: target, dirty: true, rejection: undefined } }
     } catch (reason) {
       const error = String(reason) + (projecting ? ' — Adjust the view and retry.' : '')
-      if (epoch === token && !state.fatal) publish({ ...state, rejection: error })
-      return { ok: false, error }
-    } finally {
-      busy = false
+      const nextState = epoch === token && !state.fatal ? { ...state, rejection: error } : undefined
+      return { ok: false, error, nextState }
     }
   }
   return {
