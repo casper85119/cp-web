@@ -1,16 +1,17 @@
 import { same, summary } from './selection.ts'
 import { useState, useRef, useEffect, useSyncExternalStore } from 'react'
 import { createEditor } from './editor.ts'
-import { properties, rowKey } from './scene.ts'
+import { PropertyEditor } from './PropertyEditor.tsx'
+import { rowKey } from './scene.ts'
 import { samples, environment } from './samples.ts'
 import './App.css'
 
 export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) {
   const host = useRef<HTMLDivElement>(null)
-  const { scene, selection, status, fatal, rejection, generation } = useSyncExternalStore(editor.subscribe, editor.snapshot)
+  const { scene, selection, status, fatal, rejection, generation, dirty } = useSyncExternalStore(editor.subscribe, editor.snapshot)
   const failure = scene.error ?? fatal ?? rejection
   const selected = scene.rows.filter(row => selection.some(target => same(target, row)))
-  const details = selected.length > 1 ? summary(selected) : selected.length ? properties(selected[0]) : undefined
+  const details = selected.length > 1 ? summary(selected) : undefined
   useEffect(() => {
     const node = host.current
     if (!node) return
@@ -26,6 +27,7 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
     <header><b><span>◈</span> CP Web</b><strong>Geometry Viewer</strong>
       {preview ? <a className="preview" href={`https://github.com/casper85119/cp-web/pull/${preview.pr}`}
         title={preview.sha}>Preview #{preview.pr} · {preview.sha.slice(0, 10)} · Compare SHA on PR</a> : <small>DEMO 0.1</small>}
+      {dirty && <small className="dirty">Unsaved changes</small>}
       <select aria-label="Sample" value={scene.sample} onChange={e => {
         const sample = samples.find(s => s === e.target.value)
         if (sample) editor.change(sample, () => window.confirm('Discard unsaved changes?'))
@@ -52,11 +54,16 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
         </section>
       })}
     </aside>
-    <main><div ref={host} className="host" />
+    <main><div ref={host} className="host" onPointerDownCapture={e => {
+      // Blur after pointerdown would replace the frame captured by the gesture.
+      if (e.button === 0 && e.pointerType === 'mouse') editor.finishDraft()
+    }} />
       {failure ? <p role="alert">{failure}</p> : !status ? <p>Loading WebGL…</p> : status.limited ? <p>Scale limit · partial fit</p> : null}
     </main>
-    <aside><h2>Property Viewer <small>Read only</small></h2>
-      {details ? <dl>{Object.entries(details).map(([key, value]) =>
+    <aside><h2>Property Editor {details && <small>Read only</small>}</h2>
+      {selected.length === 1 ?
+        <PropertyEditor key={generation + rowKey(selected[0])} editor={editor} row={selected[0]} disabled={!status || !!fatal} /> :
+        details ? <dl>{Object.entries(details).map(([key, value]) =>
         <div key={key}><dt>{key}</dt><dd>{String(value) || '—'}</dd></div>)}</dl> :
         <article><strong>No selection</strong><p>Select an object or a layer on the canvas or in the Object List to inspect its properties.</p></article>}
     </aside>

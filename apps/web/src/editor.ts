@@ -48,8 +48,11 @@ export function createEditor(sample: Sample) {
   let view: View | undefined
   let epoch = 0
   let busy = false
+  let finish: (() => void) | undefined
   const listeners = new Set<() => void>()
-  function publish(next: State) {
+  let rejectionOwner: symbol | undefined
+  function publish(next: State, owner?: symbol) {
+    rejectionOwner = owner
     state = Object.freeze(next)
     for (const listener of listeners) {
       try {
@@ -78,7 +81,7 @@ export function createEditor(sample: Sample) {
       const mount = await load()
       if (epoch !== token) return
       const current = mount(items, status => {
-        if (epoch === token) publish({ ...state, status })
+        if (epoch === token) publish({ ...state, status }, rejectionOwner)
       }, message => {
         if (epoch === token) fatal(message)
       }, (result, keys, currentFrame) => {
@@ -108,8 +111,11 @@ export function createEditor(sample: Sample) {
     applySelection(reduceSelection(state.selection, target, keys))
   }
   function applySelection(selection: Selection) {
+    if (busy || !view || selection === state.selection) return
+    finish?.()
+    // Finishing a draft can replace the entire scene or disconnect the renderer.
     const { scene } = state
-    if (busy || !view || !scene.items || selection === state.selection) return
+    if (!view || !scene.items) return
     const token = epoch
     busy = true
     try {
@@ -124,12 +130,12 @@ export function createEditor(sample: Sample) {
       busy = false
     }
   }
-  function dispatch(edit: Edit) {
+  function dispatch(edit: Edit, owner?: symbol) {
     if (busy) return { ok: false, error: 'Reentrant edit' }
     busy = true
     try {
       const { nextState, ...result } = attempt(edit)
-      if (nextState) publish(nextState)
+      if (nextState) publish(nextState, result.error ? owner : undefined)
       return result
     } finally {
       busy = false
@@ -163,6 +169,15 @@ export function createEditor(sample: Sample) {
   }
   return {
     connect, disconnect, dispatch,
+    finishDraft() { if (!busy) finish?.() },
+    bindDraft(callback: () => void) {
+      finish = callback
+      return () => { if (finish === callback) finish = undefined }
+    },
+    canEdit: () => !busy && !!view?.ready() && !state.fatal,
+    dismiss(owner: symbol) {
+      if (!busy && !state.fatal && owner === rejectionOwner) publish({ ...state, rejection: undefined })
+    },
     snapshot: () => state,
     subscribe(listener: () => void) {
       listeners.add(listener)
@@ -171,7 +186,9 @@ export function createEditor(sample: Sample) {
     select,
     fit() { if (!busy) view?.fit() },
     change(next: Sample, confirm: () => boolean) {
-      if (busy || next === state.scene.sample || (state.dirty && !confirm())) return
+      if (busy || next === state.scene.sample) return
+      finish?.()
+      if (state.dirty && !confirm()) return
       disconnect()
       publish(initial(next, state.generation + 1))
     },
