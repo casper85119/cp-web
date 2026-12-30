@@ -8,6 +8,10 @@ import { box, type Item, type Target } from '@cp-web/renderer-2d'
 import { build, type Sample } from './samples.ts'
 
 export type Row = Target & { object: FootprintObject, layer?: PadstackLayer, visible: boolean, locked: boolean, primary?: boolean }
+export function rowKey({ id, layerId }: Target) {
+  return layerId === undefined ? 'object:' + id : 'layer:' + id + ':' + layerId
+}
+
 export function project(collection: ObjectCollection) {
   assertObjectCollection(collection)
   const rows: Row[] = [], items: Item[] = []
@@ -38,7 +42,7 @@ export function project(collection: ObjectCollection) {
 }
 export function loadSample(sample: Sample) {
   try { return { sample, ...project(build(sample)) } }
-  catch (error) { return { sample, error: String(error) } }
+  catch (error) { return { sample, error: String(error), rows: [], items: undefined, collection: undefined } }
 }
 function position(t: Transform2D, label: string) {
   return { [label + ' X']: t.position.x.toString(), [label + ' Y']: t.position.y.toString(), [label + ' rotation']: t.rotation.toString() + '°' }

@@ -63,7 +63,7 @@ cp-web/
 - 根目錄使用 Vitest 5 執行測試。根 dev/build 腳本委派前端；前端 build 為 tsc -b && vite build，另有 lint、preview，無 test 腳本。
 - 專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 與 Pages 部署從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
 - deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。CI 與 Pages 部署各自觸發，部署不會等待 CI 通過。
-- 已實作 @cp-web/application-core → @cp-web/geometry-core → @cp-web/domain-model → @cp-web/shared → decimal.js。私有 workspace 以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。apps/server、NestJS、Three.js、Playwright 尚未導入。
+- 已實作 @cp-web/application-core → @cp-web/geometry-core → @cp-web/domain-model → @cp-web/shared → decimal.js。上述四個核心 workspace 各以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。renderer-2d 另有兩個公開入口，@cp-web/renderer-2d 提供純函式，@cp-web/renderer-2d/browser 提供 PixiJS 瀏覽器整合。跨套件只可使用公開入口，禁止深層匯入，依賴方向維持 §2 所述邊界。apps/server、NestJS、Three.js、Playwright 尚未導入。
 
 ### TASK-010 顯示邊界（TD-V01～07）
 

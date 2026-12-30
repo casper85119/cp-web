@@ -1,5 +1,6 @@
 import { Application, Graphics, RendererType } from 'pixi.js'
 import { box, commands, fit, grid, pan, resize, world, xy, zoom, type Item, type Target, type XY, type Camera } from './index.ts'
+import { guarded } from './events.ts'
 
 const colors = {
   board: 0x7f9cff, outline: 0x59e2e1, lead: 0xffb458, Top: 0x49d6a2, Bottom: 0xf188a5,
@@ -80,6 +81,9 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     const rect = canvas.getBoundingClientRect()
     return xy(e.clientX - rect.left, e.clientY - rect.top)
   }
+  function listen<K extends keyof HTMLElementEventMap>(type: K, handler: (event: HTMLElementEventMap[K]) => void) {
+    canvas.addEventListener(type, guarded(signal, error, handler), { signal, passive: false })
+  }
   async function init() {
     if (!window.WebGLRenderingContext) throw new Error('WebGL unavailable')
     await app.init({
@@ -91,21 +95,23 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     if (app.renderer.type !== RendererType.WEBGL) throw new Error('WebGL unavailable')
     app.stage.addChild(new Graphics())
     host.append(canvas)
-    canvas.addEventListener('wheel', e => {
+    listen('wheel', e => {
       e.preventDefault()
-      pointer = local(e)
-      camera = zoom(camera, pointer, e.deltaY, e.deltaMode, size.y)
+      const p = local(e)
+      camera = zoom(camera, p, e.deltaY, e.deltaMode, size.y)
+      pointer = p
       limited = false
       draw()
-    }, { signal, passive: false })
-    canvas.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault() }, { signal })
-    canvas.addEventListener('pointerdown', e => {
+    })
+    listen('mousedown', e => { if (e.button === 1) e.preventDefault() })
+    listen('pointerdown', e => {
       if (e.button !== 1 || drag) return
       e.preventDefault()
+      const p = local(e)
       canvas.setPointerCapture(e.pointerId)
-      drag = { id: e.pointerId, p: local(e) }
-    }, { signal })
-    canvas.addEventListener('pointermove', e => {
+      drag = { id: e.pointerId, p }
+    })
+    listen('pointermove', e => {
       const p = local(e)
       pointer = p.x >= 0 && p.y >= 0 && p.x < size.x && p.y < size.y ? p : undefined
       if (drag?.id === e.pointerId) {
@@ -114,18 +120,18 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
         drag.p = p
         draw()
       } else report()
-    }, { signal })
-    canvas.addEventListener('pointerleave', () => { pointer = undefined; report() }, { signal })
+    })
+    listen('pointerleave', () => { pointer = undefined; report() })
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-      canvas.addEventListener(type, e => { if (e.pointerId === drag?.id) release() }, { signal })
+      listen(type, e => { if (e.pointerId === drag?.id) release() })
     }
-    window.addEventListener('blur', release, { signal })
+    window.addEventListener('blur', guarded(signal, error, release), { signal })
     window.addEventListener('resize', draw, { signal })
     function watchResolution() {
-      matchMedia('(resolution: ' + devicePixelRatio + 'dppx)').addEventListener('change', () => {
+      matchMedia('(resolution: ' + devicePixelRatio + 'dppx)').addEventListener('change', guarded(signal, error, () => {
         draw()
         if (!disposed) watchResolution()
-      }, { once: true, signal })
+      }), { once: true, signal })
     }
     watchResolution()
     observer = new ResizeObserver(draw)

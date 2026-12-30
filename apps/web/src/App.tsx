@@ -1,22 +1,27 @@
 import { useState, useRef, useEffect } from 'react'
 import type { Target } from '@cp-web/renderer-2d'
 import type { mount, Status } from '@cp-web/renderer-2d/browser'
-import { loadSample, properties, type Row, type project } from './scene.ts'
+import { loadSample, properties, rowKey, type Row } from './scene.ts'
 import { samples, environment, type Sample } from './samples.ts'
 import './App.css'
 
-function Viewer({ scene, change }: { scene: ReturnType<typeof project> & { sample: Sample }, change: (s: Sample) => void }) {
+function Viewer({ scene, change }: { scene: ReturnType<typeof loadSample>, change: (s: Sample) => void }) {
   const host = useRef<HTMLDivElement>(null)
   const adapter = useRef<ReturnType<typeof mount> | null>(null)
   const [selected, select] = useState<Row>()
   const target = useRef<Target | undefined>(undefined)
   const [status, update] = useState<Status>()
-  const [failure, fail] = useState('')
+  const [failure, fail] = useState(scene.error ?? '')
   useEffect(() => {
+    const items = scene.items
+    if (!items) return
     let active = true
     void import('@cp-web/renderer-2d/browser').then(({ mount }) => {
       if (!active || !host.current) return
-      adapter.current = mount(host.current, scene.items, update, fail)
+      adapter.current = mount(host.current, items, update, message => {
+        update(undefined)
+        fail(message)
+      })
       adapter.current.select(target.current)
     }).catch(error => {
       if (active) fail(String(error))
@@ -34,13 +39,13 @@ function Viewer({ scene, change }: { scene: ReturnType<typeof project> & { sampl
         const sample = samples.find(s => s === e.target.value)
         if (sample) change(sample)
       }}>{samples.map(s => <option key={s}>{s}</option>)}</select>
-      <button onClick={() => adapter.current?.fit()}>⛶ Zoom Fit</button>
+      <button disabled={!!failure} onClick={() => adapter.current?.fit()}>⛶ Zoom Fit</button>
     </header>
-    <aside><h2>Object List <small>{scene.collection.objects.length}</small></h2>
+    <aside><h2>Object List <small>{scene.collection?.objects.length ?? 0}</small></h2>
       {['outline', 'lead', 'land', 'board'].map(kind => {
         const rows = scene.rows.filter(r => r.object.kind === kind)
         return <section key={kind} className={kind}><h3>{kind}</h3>
-          {rows.map(row => <button key={row.layerId ?? row.id} className={row.layer ? 'child' : ''}
+          {rows.map(row => <button key={rowKey(row)} className={row.layer ? 'child' : ''}
             aria-pressed={selected?.id === row.id && selected.layerId === row.layerId}
             onClick={() => {
               target.current = { id: row.id, layerId: row.layerId }
@@ -70,6 +75,5 @@ function Viewer({ scene, change }: { scene: ReturnType<typeof project> & { sampl
 }
 export default function App() {
   const [scene, setScene] = useState(() => loadSample(samples[0]))
-  if (!('items' in scene)) return <p role="alert">{scene.sample} · {scene.error}</p>
   return <Viewer key={scene.sample} scene={scene} change={s => setScene(loadSample(s))} />
 }

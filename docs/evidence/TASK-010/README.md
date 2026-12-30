@@ -20,3 +20,10 @@ AC-010-06～12、14～19、21、23 開發驗證。Debian Chromium 156.0.8078.79�
 ## 生命週期
 
 來回切換兩輪，每次就緒均為單一 canvas。確認 WebGL context 存在，主要操作流程無 console error 或未捕捉例外。回到 1280 × 720，中鍵按住時分別派送 blur、pointercancel、lostpointercapture，再移動滑鼠，均停止平移。另以 DPR 2 檢查緩衝寬度為 CSS 寬度兩倍，相同位置的游標值及比例與 DPR 1 相同。模擬缺少 WebGLRenderingContext 時顯示 WebGL unavailable 且沒有殘留畫布。
+
+## Round 1 修正驗證
+
+Chromium 156.0.8078.79，SwiftShader WebGL，1280 × 720，React StrictMode。以下故障僅由測試端注入。
+
+- FINDING-010-01。分別派送 deltaY 為 NaN 的 wheel、中鍵捕捉時 clientX 為 NaN 的 pointermove，以及畫布左界為 Infinity 時的 wheel。各次均顯示 Non-finite display value，清空比例並移除畫布。舊畫布無指標捕捉，後續 wheel 不再被攔截。切換後均恢復單一 WebGL 畫布。無 console error 或未捕捉例外。
+- FINDING-010-02。選取並縮放 IC Package 後，在瀏覽器攔截開發版 scene.ts 回應，使 project 暫時拋出 Projection test。[切換到失敗樣本](failed.png) 後仍可使用選單，清單、畫布、選取與屬性已清空。移除故障後[切回 IC Package](recovered.png)，自動適配至初始 60.83 px/mm，無選取。
