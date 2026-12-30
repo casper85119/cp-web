@@ -1,5 +1,5 @@
 import { Application, Graphics, RendererType } from 'pixi.js'
-import { box, prepare, fit, type Status, pan, resize, world, xy, zoom, type Item, type Target, type XY, type Camera } from './index.ts'
+import { hitTest, type PickHandler, box, prepare, fit, type Status, pan, resize, world, xy, zoom, type Item, type Target, type XY, type Camera } from './index.ts'
 import { guarded } from './events.ts'
 
 const colors = {
@@ -8,7 +8,7 @@ const colors = {
   Internal: 0x60c4ff, Drill: 0xe1f0ff, land: 0x49d6a2
 }
 export type { Status } from './index.ts'
-export function mount(host: HTMLElement, items: readonly Item[], status: (v: Status) => void, fail: (message: string) => void) {
+export function mount(host: HTMLElement, items: readonly Item[], status: (v: Status) => void, fail: (message: string) => void, pick: PickHandler, selection: readonly Target[]) {
   const app = new Application()
   const abort = new AbortController()
   const { signal } = abort
@@ -16,10 +16,19 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
   let observer: ResizeObserver | undefined
   let initialized = false, disposed = false, pending = true, limited = false
   let camera: Camera = { x: 0, y: 0, scale: 40 }, size = xy(0, 0)
-  let selection: Target | undefined, pointer: XY | undefined, drag: { id: number, p: XY } | undefined
+  type Frame = ReturnType<typeof prepare>
+  let accepted: Frame | undefined
+  let click: { id: number, start: XY, frame: Frame, left: number, top: number } | undefined
+  let pointer: XY | undefined, drag: { id: number, p: XY } | undefined
   const canvas = document.createElement('canvas')
   let boxes = items.map(i => box(i.bounds))
+  function cancelClick() {
+    const id = click?.id
+    click = undefined
+    if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
+  }
   function release() {
+    cancelClick()
     const id = drag?.id
     drag = undefined
     if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
@@ -28,6 +37,7 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
   function dispose() {
     if (disposed) return
     disposed = true
+    accepted = undefined
     abort.abort()
     observer?.disconnect()
     release()
@@ -42,6 +52,8 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     status({ scale: camera.scale, limited, cursor: pointer ? world(camera, pointer) : undefined })
   }
   function draw() {
+    cancelClick()
+    accepted = undefined
     if (!initialized || disposed || !host.clientWidth || !host.clientHeight) return
     try {
       const next = xy(host.clientWidth, host.clientHeight)
@@ -56,7 +68,9 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
       if (app.screen.width !== size.x || app.screen.height !== size.y || app.renderer.resolution !== devicePixelRatio) {
         app.renderer.resize(size.x, size.y, devicePixelRatio)
       }
-      paint(prepare(items, camera, size, selection))
+      const frame = prepare(items, camera, size, selection)
+      paint(frame)
+      accepted = frame
       report()
     } catch (reason) { error(reason) }
   }
@@ -80,11 +94,11 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
   }
   function ready() {
     if (!disposed && context?.isContextLost()) error('WebGL context lost')
-    return initialized && !disposed && !pending && canvas.parentNode === host &&
+    return !!accepted && initialized && !disposed && !pending && canvas.parentNode === host &&
       size.x > 0 && size.y > 0 && size.x === host.clientWidth && size.y === host.clientHeight &&
       app.renderer.resolution === devicePixelRatio
   }
-  function accept(next: readonly Item[], target?: Target) {
+  function accept(next: readonly Item[], target: readonly Target[]) {
     if (!ready()) throw new Error('Renderer not ready')
     const view = camera
     // Preparation errors propagate without touching Pixi or disposing the view.
@@ -96,6 +110,8 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
         error('Renderer changed during draw')
         return false
       }
+      cancelClick()
+      accepted = frame
       items = next
       boxes = frame.boxes
       selection = target
@@ -134,15 +150,34 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
       limited = false
       draw()
     })
-    listen('mousedown', e => { if (e.button === 1) e.preventDefault() })
+    listen('mousedown', e => {
+      if (e.button !== 0) cancelClick()
+      if (e.button === 1) e.preventDefault()
+    })
     listen('pointerdown', e => {
-      if (e.button !== 1 || drag) return
+      if (app.renderer.resolution !== devicePixelRatio) draw()
+      cancelClick()
+      if (drag || e.pointerType !== 'mouse' || !e.isPrimary) return
+      if (e.button === 0 && e.buttons === 1 && accepted && ready()) {
+        const { left, top } = canvas.getBoundingClientRect()
+        canvas.setPointerCapture(e.pointerId)
+        click = { id: e.pointerId, start: local(e), frame: accepted, left, top }
+        return
+      }
+      if (e.button !== 1) return
       e.preventDefault()
       const p = local(e)
       canvas.setPointerCapture(e.pointerId)
       drag = { id: e.pointerId, p }
     })
+    function within(start: XY, event: PointerEvent) {
+      const p = local(event)
+      return Math.hypot(p.x - start.x, p.y - start.y) <= 4
+    }
     listen('pointermove', e => {
+      const pendingClick = click
+      if (pendingClick?.id === e.pointerId && (e.buttons !== 1 || !within(pendingClick.start, e) ||
+          e.getCoalescedEvents?.().some(sample => !within(pendingClick.start, sample)))) cancelClick()
       const p = local(e)
       pointer = p.x >= 0 && p.y >= 0 && p.x < size.x && p.y < size.y ? p : undefined
       if (drag?.id === e.pointerId) {
@@ -157,7 +192,21 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     })
     listen('pointerleave', () => { pointer = undefined; report() })
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-      listen(type, e => { if (e.pointerId === drag?.id) release() })
+      listen(type, e => {
+        if (e.pointerId === drag?.id) release()
+        if (type === 'pointerup' && app.renderer.resolution !== devicePixelRatio) draw()
+        if (!click || click.id !== e.pointerId) return
+        const { frame, start, left, top } = click
+        cancelClick()
+        if (type !== 'pointerup' || e.button !== 0 || e.buttons !== 0 ||
+            !e.isPrimary || e.pointerType !== 'mouse' || !within(start, e)) return
+        const rect = canvas.getBoundingClientRect()
+        const p = local(e)
+        const current = () => frame === accepted && ready()
+        if (left !== rect.left || top !== rect.top || p.x < 0 || p.y < 0 ||
+            p.x >= rect.width || p.y >= rect.height || !current()) return
+        pick(hitTest(frame.paths, p), e, current)
+      })
     }
     window.addEventListener('blur', guarded(signal, error, release), { signal })
     window.addEventListener('resize', draw, { signal })
@@ -173,5 +222,5 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     draw()
   }
   queueMicrotask(() => { if (!disposed) void init().catch(error) })
-  return { dispose, ready, accept, select(target?: Target) { selection = target; draw() }, fit() { pending = true; draw() } }
+  return { dispose, ready, accept, fit() { pending = true; draw() } }
 }

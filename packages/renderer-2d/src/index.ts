@@ -3,6 +3,7 @@ import type { BoundingBox2D } from '@cp-web/geometry-core'
 import type { DecimalValue } from '@cp-web/shared'
 import { grid, finite, screen, xy, type Camera, type XY } from './camera.ts'
 export * from './camera.ts'
+export * from './hit.ts'
 
 export type Target = Readonly<{ id: ObjectId, layerId?: PadstackLayerId }>
 export type Item = Target & Readonly<{
@@ -38,7 +39,7 @@ export function points(g: ShapeComponent['geometry'], c: Camera): XY[] {
   }
   return path
 }
-export function commands(items: readonly Item[], c: Camera, selection?: Target) {
+export function commands(items: readonly Item[], c: Camera, selection: readonly Target[] = []) {
   const normal = items.map(item => {
     const b = box(item.bounds)
     const lo = screen(c, xy(b.left, b.bottom)), hi = screen(c, xy(b.right, b.top))
@@ -46,14 +47,14 @@ export function commands(items: readonly Item[], c: Camera, selection?: Target) 
     const path = item.components.flatMap(({ geometry }, i) => points(geometry, c).slice(i ? 1 : 0))
     return { item, path, fill: item.kind === 'land' || item.kind === 'lead', highlight: false }
   })
-  const overlay = normal.filter(({ item }) => selection?.id === item.id &&
-    (!selection.layerId || selection.layerId === item.layerId))
+  const overlay = normal.filter(({ item }) => selection.some(target => target.id === item.id &&
+    (target.layerId === undefined || target.layerId === item.layerId)))
   return [...normal, ...overlay.map(cmd => ({ ...cmd, highlight: true, fill: false }))]
 }
 
 export type Status = { scale: number, cursor?: XY, limited: boolean }
 
-export function prepare(items: readonly Item[], camera: Camera, size: XY, selection?: Target) {
+export function prepare(items: readonly Item[], camera: Camera, size: XY, selection: readonly Target[] = []) {
   if (!(size.x > 0 && size.y > 0)) throw new RangeError('Empty viewport')
   return {
     boxes: items.map(item => box(item.bounds)),

@@ -1,9 +1,10 @@
+import { empty, reconcile, reduceSelection, same, type Selection } from './selection.ts'
 import {
   addCollectionObject, removeCollectionObject, updateCollectionObject,
-  findCollectionObject, type CollectionObjectOperation,
+  type CollectionObjectOperation,
 } from '@cp-web/application-core'
 import type { FootprintObject, ObjectCollection, ObjectId } from '@cp-web/domain-model'
-import type { Item, Status, Target } from '@cp-web/renderer-2d'
+import type { Item, Status, Target, Modifiers, PickHandler } from '@cp-web/renderer-2d'
 import { loadSample, project } from './scene.ts'
 import type { Sample } from './samples.ts'
 
@@ -14,12 +15,11 @@ type Edit =
 
 interface View {
   ready(): boolean
-  accept(items: readonly Item[], target?: Target): boolean
-  select(target?: Target): void
+  accept(items: readonly Item[], selection: Selection): boolean
   fit(): void
   dispose(): void
 }
-type Connect = (items: readonly Item[], report: (status: Status) => void, fail: (reason: string) => void) => View
+type Connect = (items: readonly Item[], report: (status: Status) => void, fail: (reason: string) => void, pick: PickHandler, selection: Selection) => View
 
 function candidate(collection: ObjectCollection, edit: Edit) {
   switch (edit.kind) {
@@ -30,27 +30,17 @@ function candidate(collection: ObjectCollection, edit: Edit) {
   }
 }
 
-function reconcile(collection: ObjectCollection, target?: Target) {
-  if (!target) return
-  const object = findCollectionObject(collection, target.id)
-  if (!object) return
-  if (object.kind === 'land' && target.layerId && object.layers.some(l => l.id === target.layerId)) {
-    return Object.freeze({ id: object.common.id, layerId: target.layerId })
-  }
-  return Object.freeze({ id: object.common.id })
-}
-
 type State = Readonly<{
   scene: ReturnType<typeof loadSample>
   dirty: boolean
-  selection?: Target
+  selection: Selection
   status?: Status
   fatal?: string
   rejection?: string
   generation: number
 }>
 function initial(sample: Sample, generation: number): State {
-  return Object.freeze({ scene: loadSample(sample), dirty: false, generation })
+  return Object.freeze({ scene: loadSample(sample), dirty: false, generation, selection: empty })
 }
 
 export function createEditor(sample: Sample) {
@@ -91,12 +81,35 @@ export function createEditor(sample: Sample) {
         if (epoch === token) publish({ ...state, status })
       }, message => {
         if (epoch === token) fatal(message)
-      })
+      }, (result, keys, currentFrame) => {
+        if (epoch !== token || busy || result.kind === 'invalid' || !currentFrame()) return
+        const hit = result.kind === 'hit' ? result.target : undefined
+        if (hit && !state.scene.items?.some(item => same(item, hit))) return
+        select(hit && !keys.altKey ? { id: hit.id } : hit, keys)
+      }, state.selection)
       if (epoch !== token) return current.dispose()
       view = current
-      current.select(state.selection)
     } catch (error) {
       if (epoch === token) fatal(String(error))
+    }
+  }
+  function select(target?: Target, keys?: Partial<Modifiers>) {
+    const { scene } = state
+    if (busy || !scene.items || !view || (target && !scene.rows.some(row => same(row, target)))) return
+    const selection = reduceSelection(state.selection, target, keys)
+    if (selection === state.selection) return
+    const token = epoch
+    busy = true
+    try {
+      if (!view.ready()) throw new Error('Renderer not ready')
+      const accepted = view.accept(scene.items, selection)
+      if (epoch !== token) return
+      if (!accepted) fatal('Renderer failed to draw')
+      else publish({ ...state, selection, rejection: undefined })
+    } catch (error) {
+      if (epoch === token) publish({ ...state, rejection: String(error) })
+    } finally {
+      busy = false
     }
   }
   function dispatch(edit: Edit) {
@@ -143,12 +156,7 @@ export function createEditor(sample: Sample) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    select(target: Target) {
-      if (busy || !state.scene.collection) return
-      const selection = reconcile(state.scene.collection, target)
-      view?.select(selection)
-      publish({ ...state, selection })
-    },
+    select,
     fit() { if (!busy) view?.fit() },
     change(next: Sample, confirm: () => boolean) {
       if (busy || next === state.scene.sample || (state.dirty && !confirm())) return

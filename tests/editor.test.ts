@@ -3,7 +3,7 @@ import { decimal as d } from '@cp-web/shared'
 import { point2D, type ObjectId } from '@cp-web/domain-model'
 import { type CollectionObjectOperation as Op, updateCollectionObject } from '@cp-web/application-core'
 import * as geometry from '@cp-web/geometry-core'
-import { prepare, xy, type Item, type Target } from '@cp-web/renderer-2d'
+import { prepare, xy, type Item, type PickHandler, type Target } from '@cp-web/renderer-2d'
 import { createEditor } from '../apps/web/src/editor.ts'
 import { build } from '../apps/web/src/samples.ts'
 import { properties, project } from '../apps/web/src/scene.ts'
@@ -47,12 +47,12 @@ async function setup() {
   const paint = vi.fn()
   const ready = vi.fn(() => true)
   const dispose = vi.fn()
-  const accept = vi.fn((items: readonly Item[], target?: Target) => {
+  const accept = vi.fn((items: readonly Item[], target: readonly Target[]) => {
     paint(prepare(items, camera, size, target))
     return true
   })
   let fail: (reason: string) => void = () => { throw new Error('Not connected') }
-  const view = { ready, accept, dispose, select: vi.fn(), fit: vi.fn() }
+  const view = { ready, accept, dispose, fit: vi.fn() }
   await e.connect(async () => (_, report, fatal) => {
     report({ scale: camera.scale, limited: false })
     fail = fatal
@@ -66,7 +66,7 @@ test.each(operations)('04 dispatch %s %j', async (id, op) => {
   const e = await setup()
   const before = e.snapshot()
   expect(before.dirty).toBe(false)
-  expect(before.selection).toBeUndefined()
+  expect(before.selection).toEqual([])
   const expected = updateCollectionObject(before.scene.collection!, id, op)
   expect(e.update(id, op).ok).toBe(true)
   expect(e.snapshot().scene.collection).toEqual(expected)
@@ -80,6 +80,7 @@ test('05–09 sequential edits, structural sharing, rejection, no-op and sticky 
   const e = await setup()
   e.select({ id })
   const old = e.snapshot()
+  e.paint.mockClear()
   for (const result of [e.update(id, rename('')), e.update(pin, { kind: 'setLeadPinNumber', pinNumber: '8' }),
     e.dispatch({ kind: 'add', object: board })]) expect(result.ok).toBe(false)
   expect(e.snapshot().rejection).toBeTruthy()
@@ -105,25 +106,26 @@ test('10–13 layer identity follows type and order, fallback only for removed t
   e.select({ id: pad, layerId })
   e.update(pad, { kind: 'setPadstackLayerType', layerId, type: 'Bottom' })
   e.update(pad, { kind: 'reorderPadstackLayers', ids: [layerId, primary.id] })
-  expect(e.snapshot().selection).toEqual({ id: pad, layerId })
+  expect(e.snapshot().selection).toEqual([{ id: pad, layerId }])
   expect(e.snapshot().scene.rows.find(r => r.layerId === layerId)?.layer?.type).toBe('Bottom')
   e.update(pad, { kind: 'removePadstackLayer', layerId })
-  expect(e.snapshot().selection).toEqual({ id: pad })
+  expect(e.snapshot().selection).toEqual([{ id: pad }])
   e.dispatch({ kind: 'remove', id: pad })
-  expect(e.snapshot().selection).toBeUndefined()
+  expect(e.snapshot().selection).toEqual([])
   expect(e.dispatch({ kind: 'add', object: land }).ok).toBe(true)
-  expect(e.snapshot().selection).toBeUndefined()
+  expect(e.snapshot().selection).toEqual([])
   e.select({ id: pad, layerId: primary.id })
   e.update(pad, { kind: 'removePadstackLayer', layerId })
-  expect(e.snapshot().selection?.layerId).toBe(primary.id)
+  expect(e.snapshot().selection[0].layerId).toBe(primary.id)
   e.dispatch({ kind: 'remove', id: pad })
-  expect(e.snapshot().selection).toBeUndefined()
+  expect(e.snapshot().selection).toEqual([])
 })
 
 test('14–17 actual bounds pass, arc commands reject, retry at smaller scale', async () => {
   const e = await setup()
   const key = circle.common.id
   e.select({ id: key })
+  e.paint.mockClear()
   const old = e.snapshot()
   const op = resize('100000')
   expect(project(updateCollectionObject(old.scene.collection!, key, op)).items.length).toBeGreaterThan(0)
@@ -174,7 +176,7 @@ test('21–25 hidden extreme, sticky flag and discard decisions', async () => {
   expect(e.snapshot()).toBe(old)
   e.change(gallery, () => true)
   expect(e.snapshot().dirty).toBe(false)
-  expect(e.snapshot().selection).toBeUndefined()
+  expect(e.snapshot().selection).toEqual([])
   e.change(ic, cancel)
   expect(cancel).toHaveBeenCalledOnce()
   expect(e.snapshot().scene.collection).toEqual(build(ic))
@@ -224,6 +226,7 @@ test('28 disconnected callbacks and late initialization ignored', async () => {
 test('dirty no-op clears only rejection, locked highlight and direct deletion', async () => {
   const e = await setup()
   e.select({ id })
+  e.paint.mockClear()
   e.update(id, { kind: 'setObjectLocked', locked: true })
   expect(e.paint.mock.lastCall![0].paths.at(-1).highlight).toBe(true)
   e.update(id, rename(body.common.name))
@@ -235,7 +238,7 @@ test('dirty no-op clears only rejection, locked highlight and direct deletion', 
   expect(e.paint).toHaveBeenCalledOnce()
   e.update(id, { kind: 'setObjectLocked', locked: false })
   expect(e.dispatch({ kind: 'remove', id }).ok).toBe(true)
-  expect(e.snapshot().selection).toBeUndefined()
+  expect(e.snapshot().selection).toEqual([])
 })
 
 test('late status and failure from the old renderer cannot change a new sample', async () => {
@@ -290,4 +293,80 @@ test('011-01 throwing subscriber cannot reject an accepted frame or block later 
   } finally {
     diagnostic.mockRestore()
   }
+})
+
+test('multi-selection follows accepted edits, earliest sibling fallback and discard', async () => {
+  const e = await setup()
+  const add = { shiftKey: true }
+  e.select({ id: pin })
+  e.select({ id: pad, layerId: primary.id }, add)
+  e.select({ id }, add)
+  e.select({ id: pad, layerId }, add)
+  const old = e.snapshot()
+  expect(e.update(circle.common.id, resize('100000')).ok).toBe(false)
+  expect(e.snapshot().selection).toBe(old.selection)
+  expect(e.snapshot().scene).toBe(old.scene)
+  e.update(pad, { kind: 'removePadstackLayer', layerId })
+  expect(e.snapshot().selection).toEqual([{ id: pin }, { id: pad }, { id }])
+  expect(e.view.accept.mock.lastCall![1]).toBe(e.snapshot().selection)
+  e.dispatch({ kind: 'remove', id: pad })
+  expect(e.snapshot().selection).toEqual([{ id: pin }, { id }])
+  const dirty = e.snapshot()
+  e.change(gallery, () => false)
+  expect(e.snapshot()).toBe(dirty)
+  e.select({ id: pin })
+  expect(e.snapshot().dirty).toBe(true)
+  expect(e.snapshot().scene).toBe(dirty.scene)
+  e.change(gallery, () => true)
+  expect(e.snapshot().selection).toEqual([])
+})
+
+test('invalid, expired, hidden and deleted picks never replace or clear selection', async () => {
+  const e = await setup()
+  let pick: PickHandler = () => { throw Error('missing handler') }
+  await e.connect(async () => (_, __, ___, handler) => {
+    pick = handler
+    return e.view
+  })
+  const keys = { shiftKey: false, ctrlKey: false, altKey: false, metaKey: false }
+  const hit = { kind: 'hit', target: { id: pad, layerId } } as const
+  pick(hit, keys, () => true)
+  expect(e.snapshot().selection).toEqual([{ id: pad }])
+  e.select({ id })
+  e.update(pad, visible(false))
+  const hidden = e.snapshot()
+  pick(hit, keys, () => true)
+  expect(e.snapshot()).toBe(hidden)
+  e.update(pad, visible(true))
+  e.update(pad, { kind: 'removePadstackLayer', layerId })
+  const before = e.snapshot()
+  pick(hit, keys, () => true)
+  pick({ kind: 'miss' }, keys, () => false)
+  pick({ kind: 'invalid' }, keys, () => true)
+  expect(e.snapshot()).toBe(before)
+  e.disconnect()
+  pick({ kind: 'miss' }, keys, () => true)
+  expect(e.snapshot()).toBe(before)
+})
+
+test('selection no-op, predictable rejection and fatal draw have distinct outcomes', async () => {
+  const e = await setup()
+  e.select({ id })
+  const old = e.snapshot()
+  const listener = vi.fn()
+  e.subscribe(listener)
+  e.select({ id }, { shiftKey: true })
+  e.select({ id: pad }, { ctrlKey: true })
+  expect(listener).not.toHaveBeenCalled()
+  expect(e.paint).toHaveBeenCalledOnce()
+  e.view.accept.mockImplementationOnce(() => { throw Error('prepare') })
+  e.select({ id: pin })
+  expect(e.snapshot()).toEqual({ ...old, rejection: 'Error: prepare' })
+  expect(e.snapshot().selection).toBe(old.selection)
+  expect(e.paint).toHaveBeenCalledOnce()
+  e.view.accept.mockReturnValueOnce(false)
+  e.select({ id: pin })
+  expect(e.snapshot().fatal).toMatch(/draw/)
+  expect(e.snapshot().selection).toBe(old.selection)
+  expect(e.view.dispose).toHaveBeenCalledOnce()
 })

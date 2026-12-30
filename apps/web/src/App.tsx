@@ -1,3 +1,4 @@
+import { same, summary } from './selection.ts'
 import { useState, useRef, useEffect, useSyncExternalStore } from 'react'
 import { createEditor } from './editor.ts'
 import { properties, rowKey } from './scene.ts'
@@ -8,13 +9,14 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
   const host = useRef<HTMLDivElement>(null)
   const { scene, selection, status, fatal, rejection, generation } = useSyncExternalStore(editor.subscribe, editor.snapshot)
   const failure = scene.error ?? fatal ?? rejection
-  const selected = scene.rows.find(row => selection?.id === row.id && selection.layerId === row.layerId)
+  const selected = scene.rows.filter(row => selection.some(target => same(target, row)))
+  const details = selected.length > 1 ? summary(selected) : selected.length ? properties(selected[0]) : undefined
   useEffect(() => {
     const node = host.current
     if (!node) return
     void editor.connect(async () => {
       const { mount } = await import('@cp-web/renderer-2d/browser')
-      return (items, report, fail) => mount(node, items, report, fail)
+      return (...args) => mount(node, ...args)
     })
     return editor.disconnect
   }, [editor, generation])
@@ -35,8 +37,14 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
         const rows = scene.rows.filter(r => r.object.kind === kind)
         return <section key={kind} className={kind}><h3>{kind}</h3>
           {rows.map(row => <button key={rowKey(row)} className={row.layer ? 'child' : ''}
-            aria-pressed={selected?.id === row.id && selected.layerId === row.layerId}
-            onClick={() => editor.select(row)}>
+            aria-pressed={selected.includes(row)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                if (!e.repeat) editor.select(row, e)
+              }
+            }}
+            onClick={e => editor.select(row, e)}>
             {row.layer?.type ?? row.object.common.name}
             {row.primary && <em title="Primary layer" aria-label="Primary layer">★</em>}
             <i>{!row.visible && 'Hidden '}{row.locked && 'Locked'}</i>
@@ -48,13 +56,13 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
       {failure ? <p role="alert">{failure}</p> : !status ? <p>Loading WebGL…</p> : status.limited ? <p>Scale limit · partial fit</p> : null}
     </main>
     <aside><h2>Property Viewer <small>Read only</small></h2>
-      {selected ? <dl>{Object.entries(properties(selected)).map(([key, value]) =>
+      {details ? <dl>{Object.entries(details).map(([key, value]) =>
         <div key={key}><dt>{key}</dt><dd>{String(value) || '—'}</dd></div>)}</dl> :
-        <article><strong>No selection</strong><p>Select an object or a layer in the Object List to inspect its properties.</p></article>}
+        <article><strong>No selection</strong><p>Select an object or a layer on the canvas or in the Object List to inspect its properties.</p></article>}
     </aside>
     <footer>{environment.primaryUnit} │ X {cursor ? cursor.x.toFixed(4) : '—'}  Y {cursor ? cursor.y.toFixed(4) : '—'}
       <span>{status?.scale.toFixed(2) ?? '—'} px/mm</span>
-      <i>Wheel to zoom · Middle drag to pan</i>
+      <i>Shift add · Ctrl subtract · Alt layer · Wheel to zoom · Middle drag to pan</i>
     </footer>
   </>
 }
