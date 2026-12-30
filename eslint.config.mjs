@@ -12,6 +12,7 @@ export default defineConfig([
     'domain-model': '@cp-web/shared',
     'geometry-core': '@cp-web/(?:shared|domain-model)',
     'application-core': '@cp-web/(?:shared|domain-model|geometry-core)',
+    'renderer-2d': '(?:@cp-web/(?:shared|domain-model|geometry-core)|pixi[.]js)',
   }).map(([name, allowed]) => ({
     files: [`packages/${name}/src/**/*.{ts,mts}`],
     rules: {

@@ -6,8 +6,8 @@
 
 cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需求見 `PRD.md`。
 
-- 根目錄使用 npm Workspaces，涵蓋 `apps/*` 與 `packages/*`。前端為 `apps/web`，採用 TypeScript、React、Vite 與 ESLint，仍為範例介面。
-- 根目錄已導入 Vitest。NestJS、PixiJS、Three.js 與 Playwright 尚在規劃中。開發前請核對根目錄及相關工作區的 `package.json`。
+- 根目錄使用 npm Workspaces，涵蓋 `apps/*` 與 `packages/*`。前端為 `apps/web`，採用 TypeScript、React、Vite 與 ESLint，提供唯讀 Geometry Viewer。
+- 根目錄已導入 Vitest。renderer-2d 使用 PixiJS v8，瀏覽器驗證另以 Chromium 與 WebGL 執行。NestJS、Three.js 與 Playwright 尚在規劃中。開發前請核對根目錄及相關工作區的 `package.json`。
 
 ## Development Workflow V3
 

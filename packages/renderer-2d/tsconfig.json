@@ -1,0 +1,12 @@
+{
+  "extends": "../../tests/tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "lib": ["ES2023","DOM"],
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": [
+    "src"
+  ]
+}

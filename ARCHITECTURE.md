@@ -1,8 +1,8 @@
 # CP Web — 系統架構設計
 
-- 版本：0.11.0（Draft，待人工審查）
+- 版本：0.12.0（Draft，待人工審查）
 - 日期：2026-12-29
-- 需求基準：[PRD.md](PRD.md) 0.12.0、[Object Model](OBJECT_MODEL_SPEC.md) 1.0.0 §19、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
+- 需求基準：[PRD.md](PRD.md) 0.13.0、[Object Model](OBJECT_MODEL_SPEC.md) 1.0.0 §19、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
 - TASK-008 歷史規格基準：main，commit `c6228ac06cb2921d1df535c97a5697edf12147fd`
 - TASK-009A Implementation Baseline：main `7ba353c28bb5954deed34e5c84f6fbb613d5bce4`，[OBJECT_MODEL_SPEC.md](OBJECT_MODEL_SPEC.md) 0.1.0。009A 已透過 PR #12 合併。
 - TASK-009B Implementation Baseline：main `444e0df0dff4edf77e9c14700c938789922eb63d`，OBJECT_MODEL_SPEC.md 0.2.0 §15。009B 已經 PR #13 合併。
@@ -25,7 +25,7 @@ PRD 定義產品需求，NUMERICAL_SPEC 定義詳細數值與幾何行為，本�
 
 ## 2. 目前實際架構（已實作）
 
-根目錄 npm Workspaces 涵蓋 apps/*、packages/*，已建立 apps/web、packages/shared、packages/domain-model、packages/geometry-core、packages/application-core。
+根目錄 npm Workspaces 涵蓋 apps/*、packages/*，已建立 apps/web、packages/shared、packages/domain-model、packages/geometry-core、packages/application-core、packages/renderer-2d。
 
 ```text
 cp-web/
@@ -36,7 +36,7 @@ cp-web/
 ├── PRD.md
 ├── package.json
 ├── package-lock.json
-├── packages/{shared,domain-model,geometry-core,application-core}/{src,tests}/
+├── packages/{shared,domain-model,geometry-core,application-core,renderer-2d}/{src,tests}/
 ├── benchmarks/decimal.bench.ts
 ├── tests/smoke.test.ts
 ├── tests/poc/
@@ -58,12 +58,20 @@ cp-web/
 ```
 
 - React 19、TypeScript 6、Vite 8、ESLint 10 已列入前端 manifest；此處描述宣告版本，非執行環境驗證。
-- main.tsx 使用 createRoot 與 StrictMode 掛載 App；App.tsx 為 Vite 範例頁面及計數器，尚無 EDA 功能。
+- main.tsx 使用 createRoot 與 StrictMode 掛載 App；App.tsx 提供唯讀 Geometry Viewer。
 - TypeScript 設定區分瀏覽器程式與 Node 建置設定，根 tsconfig 引用兩者；Vite base 為 /cp-web；ESLint 檢查 TS/TSX 與 React Hooks。
 - 根目錄使用 Vitest 5 執行測試。根 dev/build 腳本委派前端；前端 build 為 tsc -b && vite build，另有 lint、preview，無 test 腳本。
 - 專案使用 Node.js 24.x，根目錄 `package.json` 的 `engines.node` 與 `.nvmrc` 須保持一致。CI 與 Pages 部署從 `.nvmrc` 讀取主版本，本機可選用支援此檔案的版本管理工具。
 - deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。CI 與 Pages 部署各自觸發，部署不會等待 CI 通過。
-- 已實作 @cp-web/application-core → @cp-web/geometry-core → @cp-web/domain-model → @cp-web/shared → decimal.js。私有 workspace 以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。apps/server、NestJS、PixiJS、Three.js、Playwright 尚未導入。
+- 已實作 @cp-web/application-core → @cp-web/geometry-core → @cp-web/domain-model → @cp-web/shared → decimal.js。上述四個核心 workspace 各以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。renderer-2d 另有兩個公開入口，@cp-web/renderer-2d 提供純函式，@cp-web/renderer-2d/browser 提供 PixiJS 瀏覽器整合。跨套件只可使用公開入口，禁止深層匯入，依賴方向維持 §2 所述邊界。apps/server、NestJS、Three.js、Playwright 尚未導入。
+
+### TASK-010 顯示邊界（TD-V01～07）
+
+Web 的 samples.ts 透過公開 Factory 建立唯讀集合。scene.ts 依正式 ID 和父子有效旗標建立清單，僅投影可見物件或單層的世界輪廓及解析邊界。候選失敗即清除畫面並報錯。React 保存樣本與單選狀態，切換時重新掛載視圖。
+
+@cp-web/renderer-2d 主入口提供 Node 可測的相機及指令。僅依賴 shared、domain-model、geometry-core 和 PixiJS 8.24.0。瀏覽器入口 ./browser 非同步初始化 WebGL，管理事件、ResizeObserver、DPR、畫布和資源。關閉自動更新，按需重繪。卸載時取消監聽並銷毀自己的實例，逾期初始化不得插入畫布。
+
+顯示用 toRendererNumber() 單向轉換 Decimal，檢查非有限值及可辨識的退化。CSS 座標為 (ox + sx, oy − sy)，DPR 只調整緩衝。依有號掃掠分段，半徑 r 以 CSS px 計，每段弧度 t 使 r t² / 8 ≤ 0.5，超過 8192 段報錯。比例限制 0.01～100000 px/mm，格線每軸最多 512 條。以上只限制展示，無法偵測所有有限精度損失。NRV-009D-01 仍待驗證，Constraint Engine 前置要求不變。
 
 geometry-core 也直接引用 shared。依 GEO-D01～15，domain-model 驗證並凍結 LineComponent、ArcComponent，arcComponent 僅收標準方向角。geometry-core 的 createArc 接受未正規化方向，提供點、向量、角度、量測、BoundingBox2D 和 Transform2D。世界包圍盒先轉換實際幾何再求極值，不能用局部包圍盒四角代替，也不調整 Position。GEO-004 的標準圖形重建與位置補償已實作，跨物件交易仍待 Application Core 實作。
 
@@ -74,7 +82,7 @@ geometry-core 也直接引用 shared。依 GEO-D01～15，domain-model 驗證並
 - domain-model 定義 Shape 聯合型別、各類 Parameters、DShapeDirection、ShapeComponentKey、ShapeComponent、Transform2D 和 PlacedShape，驗證參數欄位與正值。geometry-core 繼續從原入口匯出 Transform2D 型別並負責轉換運算。套件依賴方向不變。
 - geometry-core 依 SHP-D01～25 生成固定局部輪廓，經正式 Line、Arc 建構與端點、鍵、順序、類型及範圍檢查後才回傳。Parameters 是重建來源。凍結的 Components 不可獨立編輯。內部 WeakMap 依 Shape 實例保存已驗證的衍生包圍盒，WeakSet 辨識已建立的 PlacedShape。兩者均留在模組內。複製或反序列化的物件須從參數及 Transform 重新建構。
 - placeShape 組合局部 Shape 與定位快照。withPosition、withRotation 沿用原 Shape。worldComponents 依鍵轉換每條線與弧，shapeWorldBounds 對實際幾何求聯集。resizeShape 接受完整候選參數與可選局部 Anchor，驗證最終方向與尺寸後重建，補償位置，保持旋轉。dShapeFromPoints 以世界中心、角落推導參數，再使用相同的 DShape 工廠。
-- 純函式僅傳回不可變候選資料。Land 世界幾何按需推導。集合內可依 ID 解析指定物件的引用。Dimension、Constraint、集中式提交、Undo / Redo、Preview 與 Renderer 尚未實作。
+- 純函式僅傳回不可變候選資料。Land 世界幾何按需推導。集合內可依 ID 解析指定物件的引用。Dimension、Constraint、集中式提交、Undo / Redo、Preview 與 3D Renderer 尚未實作。
 
 ## 3. 預計 Monorepo 結構
 
@@ -314,3 +322,4 @@ Constraint Engine 正式開發前必須完成 Numerical Robustness Validation，
 - 0.9.0（2026-12-29，Draft）009D 父子合成、逐層編輯、位移驗證與模組邊界。
 - 0.10.0（2026-12-29，Draft）009E 單物件引用解析、完整輪廓投影與 NRV-009D-01。
 - 0.11.0（2026-12-29，Draft）009E 合併，009F 集合來源、操作委派及分層驗證。
+- 0.12.0（2026-12-29，Draft）TASK-010 新增 2D Renderer 與 Web 投影邊界。
