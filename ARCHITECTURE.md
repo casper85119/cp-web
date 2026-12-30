@@ -1,8 +1,8 @@
 # CP Web — 系統架構設計
 
-- 版本：0.12.0（Draft，待人工審查）
-- 日期：2026-12-29
-- 需求基準：[PRD.md](PRD.md) 0.13.0、[Object Model](OBJECT_MODEL_SPEC.md) 1.0.0 §19、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
+- 版本：0.13.0（Draft，待人工審查）
+- 日期：2026-12-30
+- 需求基準：[PRD.md](PRD.md) 0.14.0、[Object Model](OBJECT_MODEL_SPEC.md) 1.0.0 §19、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
 - TASK-008 歷史規格基準：main，commit `c6228ac06cb2921d1df535c97a5697edf12147fd`
 - TASK-009A Implementation Baseline：main `7ba353c28bb5954deed34e5c84f6fbb613d5bce4`，[OBJECT_MODEL_SPEC.md](OBJECT_MODEL_SPEC.md) 0.1.0。009A 已透過 PR #12 合併。
 - TASK-009B Implementation Baseline：main `444e0df0dff4edf77e9c14700c938789922eb63d`，OBJECT_MODEL_SPEC.md 0.2.0 §15。009B 已經 PR #13 合併。
@@ -65,9 +65,15 @@ cp-web/
 - deploy.yml 在 main push 或手動觸發時以 Node 24、npm ci、前端 build 部署 GitHub Pages。CI 與 Pages 部署各自觸發，部署不會等待 CI 通過。
 - 已實作 @cp-web/application-core → @cp-web/geometry-core → @cp-web/domain-model → @cp-web/shared → decimal.js。上述四個核心 workspace 各以 exports 公開單一 TypeScript 入口，使用 Node 24 可直接移除的型別語法，供 Vite 與 TypeScript Bundler 模式使用。renderer-2d 另有兩個公開入口，@cp-web/renderer-2d 提供純函式，@cp-web/renderer-2d/browser 提供 PixiJS 瀏覽器整合。跨套件只可使用公開入口，禁止深層匯入，依賴方向維持 §2 所述邊界。apps/server、NestJS、Three.js、Playwright 尚未導入。
 
+### TASK-011 工作階段（TD-EDIT-01～09）
+
+apps/web 的 editor.ts 以同步 dispatch 委派公開集合操作。每次讀取最新快照，拒絕重入和未就緒的編輯。核心同值結果共用原投影。其餘候選依物件及層 ID 調整選取，再由 scene.ts 投影。React 透過 useSyncExternalStore 訂閱，從當前 rows 解析屬性。切換樣本時遞增世代，連線另以序號隔離 StrictMode 重掛載與逾期回呼。
+
+renderer-2d 的 prepare 使用實際 Camera 和 viewport 產生邊界、格線、路徑與高亮。確認視圖有效才清除 Graphics 並使用該結果繪製。成功後更新 Fit 邊界並發布工作階段快照，Dirty 持續到確認捨棄。可預見的候選錯誤保留舊畫面。繪製故障或 context lost 則釋放資源、清空游標及狀態讀數，保留最後接受的快照。GPU 像素原子性、自動復原與通用交易框架仍未提供。
+
 ### TASK-010 顯示邊界（TD-V01～07）
 
-Web 的 samples.ts 透過公開 Factory 建立唯讀集合。scene.ts 依正式 ID 和父子有效旗標建立清單，僅投影可見物件或單層的世界輪廓及解析邊界。候選失敗即清除畫面並報錯。React 保存樣本與單選狀態，切換時重新掛載視圖。
+Web 的 samples.ts 透過公開 Factory 建立唯讀集合。scene.ts 依正式 ID 和父子有效旗標建立清單，僅投影可見物件或單層的世界輪廓及解析邊界。初始樣本投影失敗時顯示錯誤並允許切換。切換樣本會重新掛載 Renderer。
 
 @cp-web/renderer-2d 主入口提供 Node 可測的相機及指令。僅依賴 shared、domain-model、geometry-core 和 PixiJS 8.24.0。瀏覽器入口 ./browser 非同步初始化 WebGL，管理事件、ResizeObserver、DPR、畫布和資源。關閉自動更新，按需重繪。卸載時取消監聽並銷毀自己的實例，逾期初始化不得插入畫布。
 
@@ -323,3 +329,4 @@ Constraint Engine 正式開發前必須完成 Numerical Robustness Validation，
 - 0.10.0（2026-12-29，Draft）009E 單物件引用解析、完整輪廓投影與 NRV-009D-01。
 - 0.11.0（2026-12-29，Draft）009E 合併，009F 集合來源、操作委派及分層驗證。
 - 0.12.0（2026-12-29，Draft）TASK-010 新增 2D Renderer 與 Web 投影邊界。
+- 0.13.0（2026-12-30，Draft）TASK-011 工作階段快照與 Renderer 接受邊界。
