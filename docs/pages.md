@@ -8,7 +8,7 @@
 
 1. 保持 Pages Source 為 GitHub Actions，確認正式網址 https://casper85119.github.io/cp-web/ ，github-pages 環境只接受 main，保留審批。確認沒有外部寫入者、舊部署排程或仍在執行的舊版本。既有 gh-pages 若有不明資料立即停止，先由 Owner 調查，不要覆寫。
 2. 保護 main、工作流程與發布腳本，禁止未審查變更、強推及刪除。gh-pages 僅允許受信任發布者建立及一般快轉。確認其他工作流程及有寫入權者無法偽造輸出或 cp-web/verified-pages 狀態。若平台或權限配置不能建立信任，保持停用。
-3. 限定受信任者建立及寫入工作分支，審查實際作者與可執行內容。將已核准的精確分支名稱用空白分隔寫入 Repository Variable `PAGES_TASK_BRANCHES`，例如 `task-012-hit-testing-selection`。只接受同庫、目標 main、符合 `task-[a-z0-9]+(-[a-z0-9]+)*` 的明列名稱。空白清單禁止新增預覽。移除授權會阻擋更新，既有靜態內容仍可能公開，需關閉 PR 並核對清除。切勿放入祕密或敏感資料。
+3. 限定受信任者建立及寫入工作分支，審查實際作者與可執行內容。預設 Allowlist 模式下，將已核准的精確分支名稱用空白分隔寫入 Repository Variable `PAGES_TASK_BRANCHES`，例如 `task-012-hit-testing-selection`。只接受同庫、目標 main、符合 `task-[a-z0-9]+(-[a-z0-9]+)*` 的明列名稱。空白清單禁止新增預覽。移除授權會阻擋更新，既有靜態內容仍可能公開，需關閉 PR 並核對清除。切勿放入祕密或敏感資料。
 4. 檢查 Actions 允許五項固定 SHA 及複合 Action 的固定相依。獨立審查實際輸入、權限、來源、封存驗證、測試、Node 20/24 相容性及最新安全公告。現有證據不涵蓋完整 dist、遞迴相依或可重現建置。任何必要證據缺失都應保持停用。
 5. 檢查 Token 預設唯讀及各 job 明列的權限。prepare 需讀 Actions 與 statuses、寫 contents 和 PR 留言。deploy 需讀內容、PR 及 Actions，另有 Pages 與 OIDC 寫入權。report 需讀內容與 Actions、寫 PR 留言及 statuses。確認 Artifact 保留期足以完成審批與重試、儲存與執行分鐘配額足夠。無須新增 PAT。不可為了部署而放寬保護。
 
@@ -37,3 +37,22 @@
 - confirmed 的網站與 closed 清單一律取自同一提交。未確認的 desired 只提供待查 PR 編號，清理前再查 API。以原始 Git blob 建樹，對新提交與重用 tip 均逐檔比對上傳目錄。
 - preview-status.yml 於 main push 及以 main 為基準的 PR 事件獨立執行，只讀內容、更新原有 bot 留言。它不排入 pages 佇列、不建立 Ready、不寫網站。發布者寫入 Ready 後再次核對。事件派送或 API 故障可能延遲留言，驗收仍須核對即時 Head 和 Base。
 - 執行 `python3 -B -m unittest discover -s .github/pages -p test_round1.py` 可重現部署失敗、清理與重開、Git filter、上傳目錄變動、損壞 ZIP、CRC、跨目標重試及版本失效。使用暫存 Git、實際 ZIP 位元組與模擬 GitHub API。
+
+## Preview 授權與切換（TASK-INFRA-002）
+
+兩個 Workflow 都從 Repository Variables 取得設定。只接受 Open PR，Head 與 Base 都須為同庫（ID 1509586505），目標為 main。通過授權後仍須驗證最新 CI、來源、Artifact 與發布版本。
+
+- `PAGES_AUTH_MODE` 未設定、空字串或精確為 `allowlist` 時，沿用上列規則。分支須同時符合舊格式及 `PAGES_TASK_BRANCHES` 中的完整項目。
+- `task-pattern` 完全忽略白名單。完整名稱須符合 `task-(?:[0-9]{3}[a-z]?|infra-[0-9]{3})-[a-z0-9]+(?:-[a-z0-9]+)*`，例如 `task-013-property-editor`、`task-012a-box-selection`、`task-infra-002-preview-authorization`。其他命名須另行審查。
+- 其他值含空白、大小寫差異均拒絕新預覽與更新，日誌只顯示固定警告。Production 仍依原 CI gate 發布。Open PR 失去資格後保留前次 HTTP-confirmed 內容，下次適用的 invalidation 或 reconciliation 將 Ready 改為 Stale。啟用中的 Publisher 確認關閉或合併後才清除，重開須重新核對資格。
+
+名稱無法證明身分，Publisher 不查 Task ID 存在性、唯一性或人工規格核准。CI 成功仍可能含惡意程式，同源 Preview 可影響 Production 使用者。Owner 須確認可信任寫入者及既有稽核限制，接受擴大授權風險。無法信任所有符合命名的分支時保留 Allowlist，無法建立發布信任時停用。導入登入、敏感資料或外部寫入者前重新評估隔離。
+
+### Owner 操作順序
+
+Variables 是各 Run 的設定快照。修改本身不保證觸發 Workflow，排隊或執行中的 Run 可能沿用舊值。每次切換或回復前，確認 Reconcile Pages 與 Invalidate preview readiness 的舊 Run 已完成或取消且停止。切換期間若有新 Run，先處理並確認停止，再從可信任 main 執行 Reconcile Pages，比對 PR Ready／Stale、publication.json、HTTP version.json 與當前 Head、Base、main。操作有競態，無法保證原子切換或即時撤權。緊急停用時移除 `PAGES_ACTIVATED=true` 的啟用設定，亦須處理排隊及執行中的 Run，另行處理已公開內容。停用期間不保證 cleanup。
+
+1. **Stage A** 由 Owner 以 Allowlist 授權本分支。舊 main 負責發布，核對 CI、獨立 Review、Preview 版本與基本載入後由 Owner Merge。此階段無法驗證新模式。
+2. **Stage B** 保持預設模式，核對 main SHA、CI、Production 自動發布、此 PR 清除、Manifest 與 HTTP 版本。確認舊 Run 已停止及上述信任條件成立。
+3. **Stage C** 依切換程序由 Owner 一次設定 `PAGES_AUTH_MODE=task-pattern`。保留 `PAGES_ACTIVATED=true` 及備援清單，清單不得含 TASK-013 分支。手動 Reconcile 只供核對。回復時依同一程序改回 `allowlist` 或移除模式，確認精確清單後從 main Reconcile 並核對版本及狀態。
+4. **Stage D** 使用正常 TASK-013 PR，確認未列入清單且未逐次改 Variables。記錄 CI 成功後自動發布的 Run、URL、HTTP SHA、Badge、PR Ready 與 Production 未變的證據。有正常修正才驗新版，否則註記未演練。人工驗收及獨立 Review 通過後由 Owner Merge，再查 main CI、Production 自動發布、清除、Manifest 與 HTTP 版本。失敗時調查或回復 Allowlist。Stage B 可完成本次交付，V3.2 須 Stage D 成功且 Owner 確認才結案。mock 測試不算真實整合。
