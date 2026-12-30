@@ -38,11 +38,13 @@ export function project(collection: ObjectCollection) {
   const order = { board: 0, outline: 1, lead: 2, land: 3 }
   items.sort((a, b) => order[a.kind] - order[b.kind])
   items.forEach(item => box(item.bounds))
-  return { collection, rows, items }
+  rows.forEach(Object.freeze)
+  items.forEach(Object.freeze)
+  return { collection, rows: Object.freeze(rows), items: Object.freeze(items) }
 }
 export function loadSample(sample: Sample) {
-  try { return { sample, ...project(build(sample)) } }
-  catch (error) { return { sample, error: String(error), rows: [], items: undefined, collection: undefined } }
+  try { return Object.freeze({ sample, error: undefined, ...project(build(sample)) }) }
+  catch (error) { return Object.freeze({ sample, error: String(error), rows: Object.freeze([]), items: undefined, collection: undefined }) }
 }
 function position(t: Transform2D, label: string) {
   return { [label + ' X']: t.position.x.toString(), [label + ' Y']: t.position.y.toString(), [label + ' rotation']: t.rotation.toString() + '°' }

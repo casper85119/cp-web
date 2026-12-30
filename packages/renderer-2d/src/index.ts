@@ -1,7 +1,7 @@
 import type { ObjectId, PadstackLayerId, ObjectKind, LayerType, ShapeComponent, Point2D } from '@cp-web/domain-model'
 import type { BoundingBox2D } from '@cp-web/geometry-core'
 import type { DecimalValue } from '@cp-web/shared'
-import { finite, screen, xy, type Camera, type XY } from './camera.ts'
+import { grid, finite, screen, xy, type Camera, type XY } from './camera.ts'
 export * from './camera.ts'
 
 export type Target = Readonly<{ id: ObjectId, layerId?: PadstackLayerId }>
@@ -49,4 +49,15 @@ export function commands(items: readonly Item[], c: Camera, selection?: Target) 
   const overlay = normal.filter(({ item }) => selection?.id === item.id &&
     (!selection.layerId || selection.layerId === item.layerId))
   return [...normal, ...overlay.map(cmd => ({ ...cmd, highlight: true, fill: false }))]
+}
+
+export type Status = { scale: number, cursor?: XY, limited: boolean }
+
+export function prepare(items: readonly Item[], camera: Camera, size: XY, selection?: Target) {
+  if (!(size.x > 0 && size.y > 0)) throw new RangeError('Empty viewport')
+  return {
+    boxes: items.map(item => box(item.bounds)),
+    lines: grid(camera, size),
+    paths: commands(items, camera, selection),
+  }
 }

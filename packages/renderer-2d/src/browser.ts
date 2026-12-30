@@ -1,5 +1,5 @@
 import { Application, Graphics, RendererType } from 'pixi.js'
-import { box, commands, fit, grid, pan, resize, world, xy, zoom, type Item, type Target, type XY, type Camera } from './index.ts'
+import { box, prepare, fit, type Status, pan, resize, world, xy, zoom, type Item, type Target, type XY, type Camera } from './index.ts'
 import { guarded } from './events.ts'
 
 const colors = {
@@ -7,17 +7,18 @@ const colors = {
   Soldermask_Top: 0xba8bff, Soldermask_Bottom: 0x648aff, Pastemask_Top: 0xff8072, Pastemask_Bottom: 0xffeb79,
   Internal: 0x60c4ff, Drill: 0xe1f0ff, land: 0x49d6a2
 }
-export type Status = { scale: number, cursor?: XY, limited: boolean }
+export type { Status } from './index.ts'
 export function mount(host: HTMLElement, items: readonly Item[], status: (v: Status) => void, fail: (message: string) => void) {
   const app = new Application()
   const abort = new AbortController()
   const { signal } = abort
+  let context: WebGLRenderingContext | WebGL2RenderingContext | undefined
   let observer: ResizeObserver | undefined
   let initialized = false, disposed = false, pending = true, limited = false
   let camera: Camera = { x: 0, y: 0, scale: 40 }, size = xy(0, 0)
   let selection: Target | undefined, pointer: XY | undefined, drag: { id: number, p: XY } | undefined
   const canvas = document.createElement('canvas')
-  const boxes = items.map(i => box(i.bounds))
+  let boxes = items.map(i => box(i.bounds))
   function release() {
     const id = drag?.id
     drag = undefined
@@ -35,8 +36,7 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
   }
   function error(reason: unknown) {
     if (disposed) return
-    dispose()
-    fail(String(reason))
+    try { dispose() } finally { fail(String(reason)) }
   }
   function report() {
     status({ scale: camera.scale, limited, cursor: pointer ? world(camera, pointer) : undefined })
@@ -56,26 +56,54 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
       if (app.screen.width !== size.x || app.screen.height !== size.y || app.renderer.resolution !== devicePixelRatio) {
         app.renderer.resize(size.x, size.y, devicePixelRatio)
       }
-      const lines = grid(camera, size)
-      const paths = commands(items, camera, selection)
-      const g = app.stage.getChildAt<Graphics>(0).clear()
-      for (const x of lines.x) g.moveTo(x, 0).lineTo(x, size.y)
-      for (const y of lines.y) g.moveTo(0, y).lineTo(size.x, y)
-      g.stroke({ color: 0x203043, width: 1 })
-      const { x, y } = camera
-      const insideX = x >= 0 && x <= size.x, insideY = y >= 0 && y <= size.y
-      if (insideX) g.moveTo(x, 0).lineTo(x, size.y).stroke({ color: 0x367567, width: 1 })
-      if (insideY) g.moveTo(0, y).lineTo(size.x, y).stroke({ color: 0x884754, width: 1 })
-      if (insideX && insideY) g.circle(x, y, 3).fill(0xffffff)
-      for (const { path, fill, item, highlight } of paths) {
-        const color = colors[item.type ?? item.kind]
-        g.poly(path.flatMap(p => [p.x, p.y]), true)
-        if (fill) g.fill({ color, alpha: 0.28 })
-        g.stroke({ color: highlight ? 0xfffa93 : color, width: highlight ? 3 : 1.5, join: 'round' })
-      }
-      app.render()
+      paint(prepare(items, camera, size, selection))
       report()
     } catch (reason) { error(reason) }
+  }
+  function paint({ lines, paths }: ReturnType<typeof prepare>) {
+    const g = app.stage.getChildAt<Graphics>(0).clear()
+    for (const x of lines.x) g.moveTo(x, 0).lineTo(x, size.y)
+    for (const y of lines.y) g.moveTo(0, y).lineTo(size.x, y)
+    g.stroke({ color: 0x203043, width: 1 })
+    const { x, y } = camera
+    const insideX = x >= 0 && x <= size.x, insideY = y >= 0 && y <= size.y
+    if (insideX) g.moveTo(x, 0).lineTo(x, size.y).stroke({ color: 0x367567, width: 1 })
+    if (insideY) g.moveTo(0, y).lineTo(size.x, y).stroke({ color: 0x884754, width: 1 })
+    if (insideX && insideY) g.circle(x, y, 3).fill(0xffffff)
+    for (const { path, fill, item, highlight } of paths) {
+      const color = colors[item.type ?? item.kind]
+      g.poly(path.flatMap(p => [p.x, p.y]), true)
+      if (fill) g.fill({ color, alpha: 0.28 })
+      g.stroke({ color: highlight ? 0xfffa93 : color, width: highlight ? 3 : 1.5, join: 'round' })
+    }
+    app.render()
+  }
+  function ready() {
+    if (!disposed && context?.isContextLost()) error('WebGL context lost')
+    return initialized && !disposed && !pending && canvas.parentNode === host &&
+      size.x > 0 && size.y > 0 && size.x === host.clientWidth && size.y === host.clientHeight &&
+      app.renderer.resolution === devicePixelRatio
+  }
+  function accept(next: readonly Item[], target?: Target) {
+    if (!ready()) throw new Error('Renderer not ready')
+    const view = camera
+    // Preparation errors propagate without touching Pixi or disposing the view.
+    const frame = prepare(next, view, size, target)
+    if (!ready() || view !== camera) throw new Error('Viewport changed')
+    try {
+      paint(frame)
+      if (!ready() || camera !== view) {
+        error('Renderer changed during draw')
+        return false
+      }
+      items = next
+      boxes = frame.boxes
+      selection = target
+      return true
+    } catch (reason) {
+      error(reason)
+      return false
+    }
   }
   function local(e: MouseEvent) {
     const rect = canvas.getBoundingClientRect()
@@ -86,6 +114,7 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
   }
   async function init() {
     if (!window.WebGLRenderingContext) throw new Error('WebGL unavailable')
+    canvas.addEventListener('webglcontextlost', () => error('WebGL context lost'), { signal })
     await app.init({
       canvas, preference: 'webgl', autoStart: false, autoDensity: true, resolution: devicePixelRatio,
       background: 0x0c1623, antialias: true, width: 1, height: 1
@@ -93,6 +122,8 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     initialized = true
     if (disposed) { app.destroy({ removeView: true }, { children: true, context: true }); return }
     if (app.renderer.type !== RendererType.WEBGL) throw new Error('WebGL unavailable')
+    if (!('gl' in app.renderer)) throw new Error('WebGL unavailable')
+    context = app.renderer.gl
     app.stage.addChild(new Graphics())
     host.append(canvas)
     listen('wheel', e => {
@@ -119,6 +150,9 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
         camera = pan(camera, p.x - drag.p.x, p.y - drag.p.y)
         drag.p = p
         draw()
+      } else if (app.renderer.resolution !== devicePixelRatio) {
+        // Some environments change DPR without a resize or media-query event.
+        draw()
       } else report()
     })
     listen('pointerleave', () => { pointer = undefined; report() })
@@ -139,5 +173,5 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     draw()
   }
   queueMicrotask(() => { if (!disposed) void init().catch(error) })
-  return { dispose, select(target?: Target) { selection = target; draw() }, fit() { pending = true; draw() } }
+  return { dispose, ready, accept, select(target?: Target) { selection = target; draw() }, fit() { pending = true; draw() } }
 }
