@@ -74,8 +74,7 @@ def refs_line(pr, main):
 
 
 def invalidate(n):
-    # Only the publisher creates comments or grants Ready. Re-read live refs even
-    # for delayed events, so they cannot revoke a newer matching publication.
+    # Only the publisher creates comments or grants Ready.
     found = bot_comment(n)
     ready = f'**Preview #{n} · CI successful · Ready**'
     if not found or ready not in found[0]['body']:
@@ -88,6 +87,11 @@ def invalidate(n):
     state = 'Closed · cleanup pending' if pr['state'] == 'closed' else 'Stale · pending reconciliation'
     body = body.replace(ready, f'**Preview #{n} · {state}**')
     body = re.sub(r'^Current head .*$', refs_line(pr, main)+'  ', body, flags=re.MULTILINE)
+    # The publisher can finish while we read refs. Drop this decision if
+    # the bot comment changed. GitHub does not make this read and PATCH atomic.
+    latest = bot_comment(n)
+    if not latest or any(latest[0].get(k) != found[0].get(k) for k in ('id', 'body', 'updated_at')):
+        return
     api(f"issues/comments/{found[0]['id']}", 'PATCH', body=body)
 
 

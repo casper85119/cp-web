@@ -193,3 +193,40 @@ class Lifecycle(unittest.TestCase):
             api.assert_called_once_with('pulls/2')
         with patch('publish.api', return_value=pull(2)):
             self.assertEqual(pub.pending_cleanup(tip, '', {}, {'3': pull(3)}), set())
+
+    def test_delayed_invalidator_preserves_new_ready(self):
+        old = pull(2)
+        old['head']['sha'] = 'd'*40
+        prs = {'2': pull(2)}
+        comments, writes = [], []
+
+        def github(path, method='GET', **fields):
+            if path == 'pulls/2':
+                return prs['2']
+            self.assertIn((path, method), [('issues/2/comments', 'POST'),
+                                           ('issues/comments/12', 'PATCH')])
+            writes.append(fields['body'])
+            comments[:] = [dict(id=12, user=dict(login='github-actions[bot]'), body=fields['body'])]
+
+        def publish_before_patch():
+            # A was read, B is current. Finish B's report before the outer
+            # invalidator resumes, including the publisher's own final recheck.
+            with patch('publish._current_main', return_value=MAIN):
+                pub.report()
+            self.assertIn('· Ready**', writes[-1])
+            self.assertIn('Last HTTP-confirmed head `'+HEAD, writes[-1])
+            return MAIN
+
+        verified = (HEAD, dict(closed=[]), {'2': site('2')}, ['2'])
+        with patch('publish.listing', side_effect=lambda path: list(comments)), \
+                patch('publish.api', side_effect=github), \
+                patch('publish.guard', return_value=verified), \
+                patch('publish.http_check') as http, patch('publish.confirmed', return_value=True), \
+                patch('publish.current', return_value=(MAIN, prs)), \
+                patch.dict(os.environ, RESULT='success', FAILED='[]', REFS=pub.watch(MAIN, prs)), \
+                patch('publish._current_main', side_effect=publish_before_patch):
+            pub.comment('2', old, site('2', 'd'*40)[0], 'CI successful · Ready', MAIN)
+            pub.invalidate('2')
+            http.assert_called_once()
+            self.assertIn('· Ready**', comments[0]['body'])
+            self.assertEqual(len(writes), 2)
