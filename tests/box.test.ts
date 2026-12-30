@@ -79,3 +79,14 @@ test('batch replace/add/subtract preserves unrelated order and exact qualified i
   for (const keys of [add, sub, { metaKey: true }, { ...add, ...sub }]) expect(reduceBatch(next, [], keys)).toBe(next)
   expect(reduceBatch(next, [])).toBe(empty)
 })
+
+test('mixed parent and child batches reject Replace/Add atomically, Subtract remains exact', () => {
+  const [a, b] = items.filter(i => i.layerId)
+  const parent = { id: a.id }
+  const previous = reduceBatch(empty, [items[0], a, b])
+  for (const mixed of [[parent, items[1], a], [a, items[1], parent]]) {
+    expect(reduceBatch(previous, mixed)).toBe(previous)
+    expect(reduceBatch(previous, mixed, { shiftKey: true })).toBe(previous)
+    expect(reduceBatch(previous, mixed, { ctrlKey: true })).toEqual(reduceBatch(empty, [items[0], b]))
+  }
+})

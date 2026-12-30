@@ -36,6 +36,12 @@ export function boxTargets(result: BoxResult, visible: Selection, alt: boolean):
 export function reduceBatch(previous: Selection, targets: Selection, keys: Partial<Modifiers> = {}): Selection {
   const { shiftKey, ctrlKey, metaKey } = keys
   if (metaKey || (shiftKey && ctrlKey)) return previous
+  // A mixed batch has no defined parent/child priority. Reject it atomically.
+  // Exact subtraction cannot introduce a conflict.
+  if (!ctrlKey && targets.length > 1) {
+    const parents = new Set(targets.filter(t => t.layerId === undefined).map(t => t.id))
+    if (targets.some(t => t.layerId !== undefined && parents.has(t.id))) return previous
+  }
   const next = ctrlKey ? previous.filter(t => !targets.some(candidate => same(t, candidate))) :
     shiftKey ? previous.filter(t => !targets.some(candidate => candidate.id === t.id &&
       (candidate.layerId === undefined) !== (t.layerId === undefined))) : []

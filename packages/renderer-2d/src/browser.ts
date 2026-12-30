@@ -26,14 +26,15 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
   const overlay = document.createElement('div')
   overlay.setAttribute('aria-hidden', 'true')
   overlay.style.cssText = 'position:absolute;pointer-events:none;box-sizing:border-box'
-  const layout = new MutationObserver(guarded(signal, error, checkLayout))
+  let layoutFrame: number | undefined
   let pointer: XY | undefined, drag: { id: number, p: XY } | undefined
   const canvas = document.createElement('canvas')
   let boxes = items.map(i => box(i.bounds))
   function cancelGesture() {
     const id = gesture?.id
     gesture = undefined
-    layout.disconnect()
+    if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame)
+    layoutFrame = undefined
     overlay.remove()
     if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
   }
@@ -45,6 +46,12 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
   function checkLayout() {
     if (gesture && !current(gesture)) cancelGesture()
   }
+  // Sibling reflow can move the canvas without a resize or attribute mutation.
+  // Check position only during capture, without scheduling any WebGL redraw.
+  const watchLayout = guarded(signal, error, () => {
+    checkLayout()
+    if (gesture) layoutFrame = requestAnimationFrame(watchLayout)
+  })
   function release() {
     cancelGesture()
     const id = drag?.id
@@ -189,9 +196,7 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
         canvas.setPointerCapture(e.pointerId)
         gesture = { id: e.pointerId, start, frame: accepted, rect, dpr: devicePixelRatio,
           mode: result.kind === 'hit' ? 'object' : 'blank' }
-        for (let node: HTMLElement | null = canvas; node; node = node.parentElement) {
-          layout.observe(node, { attributes: true, attributeFilter: ['style', 'class'] })
-        }
+        layoutFrame = requestAnimationFrame(watchLayout)
         return
       }
       if (e.button !== 1) return

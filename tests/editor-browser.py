@@ -12,7 +12,10 @@ with sync_playwright() as pw:
     def instrument(route):
         response = route.fetch()
         source = response.text()
-        if 'App.tsx' in route.request.url:
+        if 'main.tsx' in route.request.url:
+            source = source.replace('createRoot(document.getElementById("root")).render',
+                                    '(window.testRoot = createRoot(document.getElementById("root"))).render')
+        elif 'App.tsx' in route.request.url:
             source = source.replace('useState(() => createEditor(samples[0]));',
                                     'useState(() => createEditor(samples[0])); window.editor = editor;')
         else:
@@ -111,22 +114,39 @@ with sync_playwright() as pw:
             begin(left, point(-5.3, 3))
             finish(*keys)
             assert selected() == ['Lead 1', 'Pad 1']
-        for cancel in ['blur', 'pointercancel', 'lostpointercapture', 'fit', 'origin', 'right']:
-            begin(left, right)
+        for cancel in ['blur', 'pointercancel', 'lostpointercapture', 'fit', 'origin', 'right', 'middle', 'sibling']:
+            run('window.priorSelection = editor.snapshot().selection')
+            # A stale release here would clear both selected targets.
+            begin(left, point(-5.3, 3))
             if cancel == 'origin':
                 canvas.evaluate("c => c.style.transform = 'translateX(1px)'")
             elif cancel == 'fit':
                 run('editor.fit()')
-            elif cancel == 'right':
-                page.mouse.down(button='right')
-                page.mouse.up(button='right')
+            elif cancel == 'sibling':
+                before_rect = canvas.bounding_box()
+                run('''() => {
+                    window.spacer = document.createElement('div')
+                    spacer.style.height = '3px'
+                    document.body.prepend(spacer)
+                }''')
+                assert canvas.bounding_box() == {**before_rect, 'y': before_rect['y'] + 3}
+            elif cancel in ('right', 'middle'):
+                page.mouse.down(button=cancel)
+                page.mouse.up(button=cancel)
+            elif cancel == 'lostpointercapture':
+                canvas.evaluate('c => c.releasePointerCapture(1)')
+                page.mouse.move(*point(-5.25, 3))
             elif cancel == 'blur':
                 run("window.dispatchEvent(new Event('blur'))")
             else:
                 canvas.evaluate("(c,t) => c.dispatchEvent(new PointerEvent(t,{pointerId:1}))", cancel)
-            assert not overlay.count(), cancel
-            finish()
+            overlay.wait_for(state='detached', timeout=1500)
+            if cancel == 'sibling':
+                run('spacer.remove()')
             canvas.evaluate("c => c.style.transform = ''")
+            assert run('editor.snapshot().selection === priorSelection'), cancel
+            finish()
+            assert run('editor.snapshot().selection === priorSelection'), cancel
             assert selected() == ['Lead 1', 'Pad 1']
         for pos in [left, (left[0], right[1]), (right[0], left[1])]:
             begin(left, right)
@@ -354,17 +374,28 @@ with sync_playwright() as pw:
     page.wait_for_function('document.querySelector(".host canvas").width === 2 * document.querySelector(".host").clientWidth')
     page.mouse.up()
     assert selected() == ['Pad 1']
-    page.mouse.down()
+    run('window.priorSelection = editor.snapshot().selection')
+    begin(point(0, 0), point(1, 1))
     cdp.send('Emulation.setDeviceMetricsOverride', dict(width=1260, height=800, deviceScaleFactor=1, mobile=False))
-    page.mouse.up()
+    overlay.wait_for(state='detached')
+    assert run('devicePixelRatio === 1 && editor.snapshot().selection === priorSelection')
+    finish()
+    assert run('editor.snapshot().selection === priorSelection')
     page.wait_for_function('document.querySelector(".host canvas").width === document.querySelector(".host").clientWidth')
     assert selected() == ['Pad 1']
+    page.mouse.move(*point(0, 0))
+    page.mouse.down()
+    cdp.send('Emulation.setDeviceMetricsOverride', dict(width=1260, height=800, deviceScaleFactor=2, mobile=False))
+    page.mouse.up()
+    page.wait_for_function('document.querySelector(".host canvas").width === 2 * document.querySelector(".host").clientWidth')
+    assert run('editor.snapshot().selection === priorSelection')
     # Context loss is handled by the renderer and must not escape as a page error.
     page.close()
     # Use a native DPR 2 browser context for PNG comparisons. A metrics override
     # alone can be reset by screenshot capture, which invalidates a gesture.
     page = browser.new_page(viewport={'width': 1280, 'height': 800}, device_scale_factor=2)
     page.on('pageerror', lambda error: page_errors.append(error))
+    page.route('**/src/main.tsx*', instrument)
     page.route('**/src/App.tsx*', instrument)
     page.goto('http://localhost:5173/cp-web/')
     page.wait_for_function('window.editor?.snapshot().status')
@@ -373,6 +404,16 @@ with sync_playwright() as pw:
     overlay = page.locator('.host > div')
     assert canvas.evaluate('c => c.width === 2 * c.clientWidth')
     boxes()
+    click(point(-4, 2.25))
+    assert selected() == ['Lead 1']
+    run('window.priorSelection = editor.snapshot().selection')
+    begin(point(0, 0), point(1, 1))
+    run('window.oldHost = document.querySelector(".host")')
+    run('testRoot.unmount()')
+    assert run('!oldHost.isConnected && !oldHost.childElementCount')
+    assert not canvas.count() and not overlay.count()
+    finish()
+    assert run('editor.snapshot().selection === priorSelection')
     page.close()
     assert not page_errors, [error.stack or str(error) for error in page_errors]
     print('PASS: no uncaught page errors')
