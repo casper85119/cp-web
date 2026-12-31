@@ -11,7 +11,7 @@ import type { Sample } from './samples.ts'
 type Edit =
   | { kind: 'add', object: FootprintObject }
   | { kind: 'remove', id: ObjectId }
-  | { kind: 'update', id: ObjectId, operation: CollectionObjectOperation }
+  | { kind: 'update', id: ObjectId, operation: CollectionObjectOperation, context?: string }
 
 interface View {
   ready(): boolean
@@ -164,7 +164,8 @@ export function createEditor(sample: Sample) {
       if (!accepted || epoch !== token) return { ok: false, error: state.fatal ?? 'Renderer changed' }
       return { ok: true, nextState: { ...state, scene: next, selection: target, dirty: true, rejection: undefined } }
     } catch (reason) {
-      const error = String(reason) + (projecting ? ' — Adjust the view and retry.' : '')
+      const prefix = edit.kind === 'update' && edit.context ? edit.context + ' — ' : ''
+      const error = prefix + String(reason) + (projecting ? ' — Adjust the view and retry.' : '')
       const nextState = epoch === token && !state.fatal ? { ...state, rejection: error } : undefined
       return { ok: false, error, nextState }
     }
@@ -217,4 +218,27 @@ export function createEditor(sample: Sample) {
       publish(initial(next, state.generation + 1, state.showPins))
     },
   }
+}
+
+export function toggleFlag(editor: ReturnType<typeof createEditor>, generation: number,
+  target: Target, flag: 'Visible' | 'Locked') {
+  const state = editor.snapshot()
+  if (generation !== state.generation || !editor.canEdit()) return
+  const row = state.scene.rows.find(item => same(item, target))
+  if (!row) return
+  const { id, layer, object: { common } } = row
+  if (layer && flag === 'Locked' && common.locked) return
+  const own = layer ?? common
+  let operation: CollectionObjectOperation
+  if (flag === 'Visible') {
+    const visible = !own.visible
+    operation = layer ? { kind: 'setPadstackLayerVisible', layerId: layer.id, visible } :
+      { kind: 'setObjectVisible', visible }
+  } else {
+    const locked = !own.locked
+    operation = layer ? { kind: 'setPadstackLayerLocked', layerId: layer.id, locked } :
+      { kind: 'setObjectLocked', locked }
+  }
+  const context = [common.name, layer?.type, flag, layer?.id ?? id].filter(Boolean).join(' · ')
+  return editor.dispatch({ kind: 'update', id, operation, context })
 }

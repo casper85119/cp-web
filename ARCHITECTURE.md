@@ -1,8 +1,8 @@
 # CP Web — 系統架構設計
 
-- 版本：0.16.0（Draft，待人工審查）
+- 版本：0.17.0（Draft，待人工審查）
 - 日期：2026-12-31
-- 需求基準：[PRD.md](PRD.md) 0.18.0、[Object Model](OBJECT_MODEL_SPEC.md) 1.0.0 §19、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
+- 需求基準：[PRD.md](PRD.md) 0.19.0、[Object Model](OBJECT_MODEL_SPEC.md) 1.0.0 §19、[核心數值規格](NUMERICAL_SPEC.md) 0.4.1；開發規範：[AGENTS.md](AGENTS.md)
 - TASK-008 歷史規格基準：main，commit `c6228ac06cb2921d1df535c97a5697edf12147fd`
 - TASK-009A Implementation Baseline：main `7ba353c28bb5954deed34e5c84f6fbb613d5bce4`，[OBJECT_MODEL_SPEC.md](OBJECT_MODEL_SPEC.md) 0.1.0。009A 已透過 PR #12 合併。
 - TASK-009B Implementation Baseline：main `444e0df0dff4edf77e9c14700c938789922eb63d`，OBJECT_MODEL_SPEC.md 0.2.0 §15。009B 已經 PR #13 合併。
@@ -76,6 +76,10 @@ scene.ts 將有效可見項目依 Board、Outline、Land、Lead 穩定排序。r
 renderer-2d 在同一 Canvas 追蹤主滑鼠指標，最大偏移超過 4 CSS px 或畫面失效即取消點擊。僅反向查詢最後成功繪製的正常路徑，跳過高亮。先以頂點包圍盒外擴 5 CSS px 篩選，再把有限 binary64 螢幕值換成 2⁻¹⁰⁷⁴ 單位的 BigInt，以內積、外積和射線穿越判斷閉合線段距離及填色內部。這只保留投影後精度。線性掃描尚未驗證大型場景效能。
 
 Web 依連線序號、畫面有效性及最新可見投影驗證命中，之後才解析 Alt。selection.ts 保存凍結的有序 ID 集合，與清單共用選取規則。刪層時在最早受影響位置以父項取代相關選取。選取與單筆編輯共用同步 prepare、accept、publish 邊界，無變化即沿用原集合。未提供批次交易或空間索引。
+
+### TASK-013B 清單快速控制
+
+App.tsx 依 scene.ts 的有效狀態繪製圖示，自身值提供開關狀態。editor.ts 的 toggleFlag 核對世代與就緒狀態，依目標 ID 重取最新列，透過原 dispatch 提交專用命令，無須改選或建立另一份旗標。
 
 ### TASK-013A 畫布腳號
 
@@ -354,6 +358,7 @@ Constraint Engine 正式開發前必須完成 Numerical Robustness Validation，
 - 0.13.0（2026-12-30，Draft）TASK-011 工作階段快照與 Renderer 接受邊界。
 - 0.14.0（2026-12-30，Draft）TASK-012 已繪製路徑命中及不可變多選。
 - 0.15.0（2026-12-30，Draft）TASK-012A 正常繪製順序、框選手勢及批次選取。
+- 0.17.0（2026-12-31，Draft）TASK-013B 清單與編輯協調責任。
 
 ## GitHub Pages 發布架構
 

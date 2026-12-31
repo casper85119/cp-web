@@ -11,6 +11,8 @@ def check(browser, dpr):
     page.wait_for_function("document.querySelector('footer span').textContent.includes('.')")
 
     def field(name):
+        if name in ('Visible', 'Locked'):
+            return page.locator('.object-row:has([aria-pressed=true])').get_by_role('switch', name=name)
         return page.get_by_label(name, exact=True)
 
     def edit(name, value, key='Enter'):
@@ -133,7 +135,7 @@ def check(browser, dpr):
     edit('Pin Number', '')
     assert not error.count()
     field('Visible').click()
-    assert 'Hidden' in page.locator('section.lead button').first.inner_text()
+    assert not page.locator('section.lead .object-row').first.get_by_role('switch', name='Visible').is_checked()
     edit('Object Name', 'Hidden lead')
     field('Locked').click()
     assert name.is_disabled() and width.is_disabled() and field('Visible').is_enabled()

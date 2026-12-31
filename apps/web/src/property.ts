@@ -15,7 +15,6 @@ export interface Field {
   value: string
   disabled?: boolean
   options?: LayerType[]
-  checkbox?: boolean
   operation?: (text: string, anchor: ResizeAnchor) => CollectionObjectOperation
 }
 
@@ -48,13 +47,6 @@ export function fields({ object, layer, visible, locked, primary }: Row) {
     if (object.kind === 'land') general.push({ label: 'Primary Layer', value: object.primaryLayerId },
       { label: 'Layer Count', value: String(object.layers.length) })
   }
-  const own = layer ?? common
-  general.push(
-    { label: 'Visible', value: String(own.visible), checkbox: true, operation: text => layerId ?
-      { kind: 'setPadstackLayerVisible', layerId, visible: text === 'true' } : { kind: 'setObjectVisible', visible: text === 'true' } },
-    { label: 'Locked', value: String(own.locked), checkbox: true, disabled: !!layer && common.locked,
-      operation: text => layerId ? { kind: 'setPadstackLayerLocked', layerId, locked: text === 'true' } :
-        { kind: 'setObjectLocked', locked: text === 'true' } })
   if (layer) general.push({ label: 'Effective Visible', value: String(visible) }, { label: 'Effective Locked', value: String(locked) })
 
   const placed = layer?.placedShape ?? (object.kind === 'land' ? undefined : object.placedShape)

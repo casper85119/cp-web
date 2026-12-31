@@ -1,8 +1,8 @@
 import { same, summary } from './selection.ts'
 import { useState, useRef, useEffect, useSyncExternalStore } from 'react'
-import { createEditor } from './editor.ts'
+import { createEditor, toggleFlag } from './editor.ts'
 import { PropertyEditor } from './PropertyEditor.tsx'
-import { rowKey } from './scene.ts'
+import { rowKey, type Row } from './scene.ts'
 import { samples, environment } from './samples.ts'
 import './App.css'
 
@@ -21,6 +21,7 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
     })
     return editor.disconnect
   }, [editor, generation])
+  const disabled = !status || !!status.unavailable || !!fatal
   const cursor = status?.cursor
   const preview = import.meta.env.CP_PREVIEW
   return <>
@@ -41,19 +42,23 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
       {['outline', 'lead', 'land', 'board'].map(kind => {
         const rows = scene.rows.filter(r => r.object.kind === kind)
         return <section key={kind} className={kind}><h3>{kind}</h3>
-          {rows.map(row => <button key={rowKey(row)} className={row.layer ? 'child' : ''}
-            aria-pressed={selected.includes(row)}
-            onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                if (!e.repeat) editor.select(row, e)
-              }
-            }}
-            onClick={e => editor.select(row, e)}>
-            {row.layer?.type ?? row.object.common.name}
-            {row.primary && <em title="Primary layer" aria-label="Primary layer">★</em>}
-            <i>{!row.visible && 'Hidden '}{row.locked && 'Locked'}</i>
-          </button>)}
+          {rows.map(row => <div key={rowKey(row)} className="object-row">
+            <button className={row.layer ? 'child' : ''}
+              aria-pressed={selected.includes(row)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  if (!e.repeat) editor.select(row, e)
+                }
+              }}
+              onClick={e => editor.select(row, e)}>
+              {row.layer?.type ?? row.object.common.name}
+              {row.primary && <em title="Primary layer" aria-label="Primary layer">★</em>}
+            </button>
+            {(['Visible', 'Locked'] as const).map(flag =>
+              <FlagButton key={flag} flag={flag} row={row} disabled={disabled}
+                toggle={() => toggleFlag(editor, generation, row, flag)} />)}
+          </div>)}
         </section>
       })}
     </aside>
@@ -65,7 +70,7 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
     </main>
     <aside><h2>Property Editor {details && <small>Read only</small>}</h2>
       {selected.length === 1 ?
-        <PropertyEditor key={generation + rowKey(selected[0])} editor={editor} row={selected[0]} disabled={!status || !!status.unavailable || !!fatal} /> :
+        <PropertyEditor key={generation + rowKey(selected[0])} editor={editor} row={selected[0]} disabled={disabled} /> :
         details ? <dl>{Object.entries(details).map(([key, value]) =>
         <div key={key}><dt>{key}</dt><dd>{String(value) || '—'}</dd></div>)}</dl> :
         <article><strong>No selection</strong><p>Select an object or a layer on the canvas or in the Object List to inspect its properties.</p></article>}
@@ -79,4 +84,36 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
 export default function App() {
   const [editor] = useState(() => createEditor(samples[0]))
   return <Viewer editor={editor} />
+}
+
+function FlagButton({ row, flag, disabled, toggle }: {
+  row: Row, flag: 'Visible' | 'Locked', disabled: boolean, toggle: () => void
+}) {
+  const { layer, object: { common } } = row
+  const eye = flag === 'Visible'
+  const own = layer ?? common
+  const checked = eye ? own.visible : own.locked
+  const effective = eye ? row.visible : row.locked
+  const inherited = layer && (eye ? !common.visible : common.locked)
+  const target = layer ? common.name + ' / ' + layer.type : common.name
+  const reason = inherited ? (eye ? 'Parent hidden' : 'Parent locked, cannot change lock') : ''
+  const description = [reason, 'Own ' + checked, 'Effective ' + effective].filter(Boolean).join(' · ')
+  const name = target + ' · ' + flag
+  return <button className="flag" role="switch" aria-checked={checked} aria-label={name}
+    aria-description={description} title={name + ' — ' + description}
+    disabled={disabled || (!!inherited && !eye)} onClick={toggle}
+    onKeyDown={e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault() }}>
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {eye ? <>
+        <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
+        <circle cx="12" cy="12" r="3" />
+        {!effective && <path d="M3 3L21 21" />}
+      </> : <>
+        <rect x="5" y="10" width="14" height="11" rx="2" />
+        <path d={effective ? 'M8 10V7a4 4 0 0 1 8 0v3' : 'M8 10V7a4 4 0 0 1 8 0'} />
+      </>}
+    </svg>
+    {inherited && <small aria-hidden="true">↑{checked ? 'on' : 'off'}</small>}
+  </button>
 }
