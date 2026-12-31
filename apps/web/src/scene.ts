@@ -1,10 +1,10 @@
 import { type ObjectCollection, type FootprintObject, type PadstackLayer, type Transform2D } from '@cp-web/domain-model'
-import { worldComponents, shapeWorldBounds } from '@cp-web/geometry-core'
+import { boundsCenter, worldComponents, shapeWorldBounds } from '@cp-web/geometry-core'
 import {
   assertObjectCollection, getPadstackLayerWorldComponents, getPadstackLayerWorldBounds,
   isPadstackLayerEffectivelyVisible, isPadstackLayerEffectivelyLocked
 } from '@cp-web/application-core'
-import { box, type Item, type Target } from '@cp-web/renderer-2d'
+import { box, type PinLabel, type Item, type Target } from '@cp-web/renderer-2d'
 import { build, type Sample } from './samples.ts'
 
 export type Row = Target & { object: FootprintObject, layer?: PadstackLayer, visible: boolean, locked: boolean, primary?: boolean }
@@ -12,7 +12,28 @@ export function rowKey({ id, layerId }: Target) {
   return layerId === undefined ? 'object:' + id : 'layer:' + id + ':' + layerId
 }
 
-export function project(collection: ObjectCollection) {
+export function pinLabels(collection: ObjectCollection, items: readonly Item[]) {
+  const labels = new Map<string, PinLabel>()
+  const objects = new Map(collection.objects.map(object => [object.common.id, object]))
+  const seen = new Set<string>()
+  // Sorted visible geometry supplies eligibility and paint order, even for hidden primaries.
+  for (const item of items) {
+    if (seen.has(item.id)) continue
+    seen.add(item.id)
+    const object = objects.get(item.id)
+    if (!object || !('pinNumber' in object) || !object.pinNumber) continue
+    const bounds = object.kind === 'land' && item.layerId !== object.primaryLayerId
+      ? getPadstackLayerWorldBounds(object, object.primaryLayerId) : item.bounds
+    const center = boundsCenter(bounds)
+    const text = object.pinNumber
+    const key = JSON.stringify([text, center.x.toString(), center.y.toString()])
+    labels.delete(key)
+    labels.set(key, Object.freeze({ text, center }))
+  }
+  return Object.freeze([...labels.values()])
+}
+
+export function project(collection: ObjectCollection, showPins = true) {
   assertObjectCollection(collection)
   const rows: Row[] = [], items: Item[] = []
   for (const object of collection.objects) {
@@ -40,11 +61,12 @@ export function project(collection: ObjectCollection) {
   items.forEach(item => box(item.bounds))
   rows.forEach(Object.freeze)
   items.forEach(Object.freeze)
-  return { collection, rows: Object.freeze(rows), items: Object.freeze(items) }
+  const labels = showPins ? pinLabels(collection, items) : Object.freeze([])
+  return { collection, labels, rows: Object.freeze(rows), items: Object.freeze(items) }
 }
-export function loadSample(sample: Sample) {
-  try { return Object.freeze({ sample, error: undefined, ...project(build(sample)) }) }
-  catch (error) { return Object.freeze({ sample, error: String(error), rows: Object.freeze([]), items: undefined, collection: undefined }) }
+export function loadSample(sample: Sample, showPins = true) {
+  try { return Object.freeze({ sample, error: undefined, ...project(build(sample), showPins) }) }
+  catch (error) { return Object.freeze({ sample, error: String(error), rows: Object.freeze([]), labels: undefined, items: undefined, collection: undefined }) }
 }
 function position(t: Transform2D, label: string) {
   return { [label + ' X']: t.position.x.toString(), [label + ' Y']: t.position.y.toString(), [label + ' rotation']: t.rotation.toString() + '°' }

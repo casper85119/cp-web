@@ -8,8 +8,8 @@ import './App.css'
 
 export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) {
   const host = useRef<HTMLDivElement>(null)
-  const { scene, selection, status, fatal, rejection, generation, dirty } = useSyncExternalStore(editor.subscribe, editor.snapshot)
-  const failure = scene.error ?? fatal ?? rejection
+  const { scene, selection, status, fatal, rejection, generation, dirty, showPins, pinError } = useSyncExternalStore(editor.subscribe, editor.snapshot)
+  const failure = scene.error ?? fatal ?? [rejection, pinError, status?.unavailable].filter(Boolean).join(' · ')
   const selected = scene.rows.filter(row => selection.some(target => same(target, row)))
   const details = selected.length > 1 ? summary(selected) : undefined
   useEffect(() => {
@@ -32,6 +32,8 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
         const sample = samples.find(s => s === e.target.value)
         if (sample) editor.change(sample, () => window.confirm('Discard unsaved changes?'))
       }}>{samples.map(s => <option key={s}>{s}</option>)}</select>
+      <label><input type="checkbox" checked={showPins} disabled={!status || !!status.unavailable || !!fatal}
+        onChange={event => editor.setShowPins(event.target.checked)} /> Show Pin Numbers</label>
       <button disabled={!!(scene.error || fatal)} onClick={() => editor.fit()}>⛶ Zoom Fit</button>
     </header>
     <aside><h2>Object List <small>{scene.collection?.objects.length ?? 0}</small></h2>
@@ -62,7 +64,7 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
     </main>
     <aside><h2>Property Editor {details && <small>Read only</small>}</h2>
       {selected.length === 1 ?
-        <PropertyEditor key={generation + rowKey(selected[0])} editor={editor} row={selected[0]} disabled={!status || !!fatal} /> :
+        <PropertyEditor key={generation + rowKey(selected[0])} editor={editor} row={selected[0]} disabled={!status || !!status.unavailable || !!fatal} /> :
         details ? <dl>{Object.entries(details).map(([key, value]) =>
         <div key={key}><dt>{key}</dt><dd>{String(value) || '—'}</dd></div>)}</dl> :
         <article><strong>No selection</strong><p>Select an object or a layer on the canvas or in the Object List to inspect its properties.</p></article>}

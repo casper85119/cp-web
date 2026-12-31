@@ -1,5 +1,5 @@
-import { Application, Graphics, RendererType } from 'pixi.js'
-import { boxTest, hitTest, type PickHandler, box, prepare, fit, type Status, pan, resize, world, xy, zoom, type Item, type Target, type XY, type Camera } from './index.ts'
+import { Application, Container, Text, TextStyle, Graphics, RendererType } from 'pixi.js'
+import { boxTest, hitTest, type PickHandler, box, prepare, fit, type Status, pan, resize, world, xy, zoom, type PinLabel, type Item, type Target, type XY, type Camera } from './index.ts'
 import { guarded } from './events.ts'
 
 const colors = {
@@ -8,7 +8,7 @@ const colors = {
   Internal: 0x60c4ff, Drill: 0xe1f0ff, land: 0x49d6a2
 }
 export type { Status } from './index.ts'
-export function mount(host: HTMLElement, items: readonly Item[], status: (v: Status) => void, fail: (message: string) => void, pick: PickHandler, selection: readonly Target[]) {
+export function mount(host: HTMLElement, items: readonly Item[], status: (v: Status) => void, fail: (message: string) => void, pick: PickHandler, selection: readonly Target[], labels: readonly PinLabel[] = []) {
   const app = new Application()
   const abort = new AbortController()
   const { signal } = abort
@@ -17,6 +17,10 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
   let initialized = false, disposed = false, pending = true, limited = false
   let camera: Camera = { x: 0, y: 0, scale: 40 }, size = xy(0, 0)
   type Frame = ReturnType<typeof prepare>
+  let pinStyle: TextStyle | undefined
+  let layer: Container<Text> | undefined
+  let resolution = 0
+  let maxTextureSize = 0
   let accepted: Frame | undefined
   type Gesture = {
     id: number, start: XY, frame: Frame, rect: DOMRect, dpr: number,
@@ -68,38 +72,92 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     release()
     canvas.remove()
     if (initialized) app.destroy({ removeView: true }, { children: true, context: true })
+    pinStyle?.destroy()
   }
   function error(reason: unknown) {
     if (disposed) return
     try { dispose() } finally { fail(String(reason)) }
   }
+  let unavailable: string | undefined
   function report() {
-    status({ scale: camera.scale, limited, cursor: pointer ? world(camera, pointer) : undefined })
+    status({ scale: camera.scale, limited, cursor: pointer ? world(camera, pointer) : undefined, unavailable })
   }
   function draw() {
     cancelGesture()
-    accepted = undefined
-    if (!initialized || disposed || !host.clientWidth || !host.clientHeight) return
+    if (!initialized || disposed) return
+    if (!host.clientWidth || !host.clientHeight) {
+      unavailable = 'Empty viewport'
+      report()
+      return
+    }
     try {
       const next = xy(host.clientWidth, host.clientHeight)
-      if (pending) {
-        const result = fit(next, boxes)
-        if (!result) return
-        camera = result.camera
-        limited = result.limited
-        pending = false
-      } else if (next.x !== size.x || next.y !== size.y) camera = resize(camera, size, next)
-      size = next
-      if (app.screen.width !== size.x || app.screen.height !== size.y || app.renderer.resolution !== devicePixelRatio) {
-        app.renderer.resize(size.x, size.y, devicePixelRatio)
+      const fitted = pending ? fit(next, boxes) : undefined
+      const view = fitted?.camera ?? (next.x !== size.x || next.y !== size.y ? resize(camera, size, next) : camera)
+      const frame = prepare(items, view, next, selection, labels)
+      let pins
+      try {
+        pins = preparePins(frame, labels)
+      } catch (reason) {
+        // A different DPR may exceed the texture budget of an accepted label.
+        if (!accepted) throw reason
+        unavailable = String(reason)
+        report()
+        return
       }
-      const frame = prepare(items, camera, size, selection)
-      paint(frame)
+      try {
+        camera = view
+        if (fitted) limited = fitted.limited
+        pending = false
+        size = next
+        if (app.screen.width !== size.x || app.screen.height !== size.y || app.renderer.resolution !== devicePixelRatio) {
+          app.renderer.resize(size.x, size.y, devicePixelRatio)
+        }
+        paint(frame, pins.container)
+      } finally { pins.release() }
       accepted = frame
+      unavailable = undefined
       report()
     } catch (reason) { error(reason) }
   }
-  function paint({ lines, paths }: ReturnType<typeof prepare>) {
+  function preparePins(frame: Frame, next: readonly PinLabel[]) {
+    if (layer && next === labels && resolution === devicePixelRatio) {
+      return { container: layer, release() {} }
+    }
+    const container = new Container<Text>({ eventMode: 'none' })
+    const textures = app.renderer.canvasText
+    const keys: string[] = []
+    // Hold temporary references until Pixi's render pipe owns the painted Text.
+    function release() {
+      if (!disposed) for (const key of keys) textures.decreaseReferenceCount(key)
+      if (container !== layer) container.destroy({ children: true })
+    }
+    try {
+      for (const { text } of frame.labels) {
+        const pin = container.addChild(new Text({
+          text, resolution: devicePixelRatio, anchor: 0.5, eventMode: 'none',
+          style: pinStyle ??= new TextStyle({
+            fontFamily: 'sans-serif', fontSize: 12, lineHeight: 18, fill: 0xffffff,
+            stroke: { color: 0x0c1623, width: 2 }, padding: 2,
+            align: 'center', wordWrap: false, whiteSpace: 'pre'
+          })
+        }))
+        // CanvasTextGenerator rounds padded CSS dimensions before applying DPR.
+        for (const extent of [pin.width, pin.height]) {
+          if (!(Math.ceil(extent + 2 * pin.style.padding) * pin.resolution <= maxTextureSize)) {
+            throw new RangeError('Pin number exceeds WebGL texture limit (' + maxTextureSize + ' px)')
+          }
+        }
+        textures.getManagedTexture(pin)
+        keys.push(pin.styleKey)
+      }
+      return { container, release }
+    } catch (reason) {
+      release()
+      throw reason
+    }
+  }
+  function paint({ lines, paths, labels: projected }: Frame, container: Container<Text>) {
     const g = app.stage.getChildAt<Graphics>(0).clear()
     for (const x of lines.x) g.moveTo(x, 0).lineTo(x, size.y)
     for (const y of lines.y) g.moveTo(0, y).lineTo(size.x, y)
@@ -115,28 +173,39 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
       if (fill) g.fill({ color, alpha: 0.28 })
       g.stroke({ color: highlight ? 0xfffa93 : color, width: highlight ? 3 : 1.5, join: 'round' })
     }
+    if (container !== layer) {
+      layer?.destroy({ children: true })
+      layer = app.stage.addChild(container)
+      resolution = devicePixelRatio
+    }
+    projected.forEach(({ position }, index) => container.children[index].position.copyFrom(position))
     app.render()
   }
   function ready() {
     if (!disposed && context?.isContextLost()) error('WebGL context lost')
-    return !!accepted && initialized && !disposed && !pending && canvas.parentNode === host &&
+    return !unavailable && !!accepted && initialized && !disposed && !pending && canvas.parentNode === host &&
       size.x > 0 && size.y > 0 && size.x === host.clientWidth && size.y === host.clientHeight &&
       app.renderer.resolution === devicePixelRatio
   }
-  function accept(next: readonly Item[], target: readonly Target[]) {
+  function accept(next: readonly Item[], target: readonly Target[], nextLabels: readonly PinLabel[]) {
     if (!ready()) throw new Error('Renderer not ready')
     const view = camera
-    // Preparation errors propagate without touching Pixi or disposing the view.
-    const frame = prepare(next, view, size, target)
-    if (!ready() || view !== camera) throw new Error('Viewport changed')
+    // Preparation errors propagate before modifying the live stage.
+    const frame = prepare(next, view, size, target, nextLabels)
+    const pins = preparePins(frame, nextLabels)
+    if (!ready() || view !== camera) {
+      pins.release()
+      throw new Error('Viewport changed')
+    }
     try {
-      paint(frame)
+      paint(frame, pins.container)
       if (!ready() || camera !== view) {
         error('Renderer changed during draw')
         return false
       }
       cancelGesture()
       accepted = frame
+      labels = nextLabels
       items = next
       boxes = frame.boxes
       selection = target
@@ -144,7 +213,7 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     } catch (reason) {
       error(reason)
       return false
-    }
+    } finally { pins.release() }
   }
   function local(e: MouseEvent) {
     const rect = canvas.getBoundingClientRect()
@@ -165,6 +234,7 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     if (app.renderer.type !== RendererType.WEBGL) throw new Error('WebGL unavailable')
     if (!('gl' in app.renderer)) throw new Error('WebGL unavailable')
     context = app.renderer.gl
+    maxTextureSize = context.getParameter(context.MAX_TEXTURE_SIZE)
     app.stage.addChild(new Graphics())
     host.append(canvas)
     listen('wheel', e => {
