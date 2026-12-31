@@ -113,3 +113,7 @@ verify 與 browser 測試同一 GITHUB_SHA，PR 為 synthetic merge。static 等
 可信 main 只從指定 attempt API 接受完整三個成功 jobs，逐一比對唯一 Tested、Browser tested、Built、Smoke tested 與原有來源條件。缺證據、混合 attempt 或版本不符時停止驗收，排除問題後重跑全部 CI jobs。既有 confirmed 快照只可保留及清理，沿用原 schema、Pending、Stale、kill switch 與上述復原程序。回復須經審查 PR 及完整驗證，禁止直接部署。
 
 BOOT-D01 A 僅限本 PR。舊 main 僅接受兩個 jobs 及相同 CI blob，預期拒絕 Preview。不得偽造 Ready。獨立審查核對 exact head/base/run/attempt，Owner 審閱完整 CI、exact head 無注入 smoke 操作證據及安全限制後另行授權人工 Merge。合併後查 main CI、新 Publisher、HTTP version、manifest 與 cleanup。待正常 014B PR 真實通過新 gate 並取得 exact Preview Ready 才能使用精簡 Demo，否則保留人工驗收並停止交付。
+
+### 安裝失敗診斷（INF-R02）
+
+browser 與 static 於 checkout 身分核對後、setup-node 前初始化 browser-evidence/install。context.log 記錄版本身分及 runner 映像，outcomes.log 記錄 Node、npm、Python、pip、Chromium 步驟結果。npm.log、pip.log、chromium.log 含可取得的工具版本、安裝輸出與原始退出碼，過濾網址及敏感欄位。Action 內部錯誤另查該步驟的 Actions 日誌。安裝失敗仍嘗試上傳診斷，完整安裝紀錄與測試證據均通過才可產生成功標記。checkout 失敗或 runner 中斷可能無法取得檔案。

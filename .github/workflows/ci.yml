@@ -41,20 +41,34 @@ jobs:
         with:
           persist-credentials: false
       - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - name: Initialize install evidence
+        run: bash tests/install-evidence.sh init
+      - id: node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - run: npm ci
+      - id: dependencies
+        run: bash tests/install-evidence.sh npm npm ci
       - name: Set up Python
+        id: python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.12.14'
           check-latest: false
           allow-prereleases: false
           architecture: x64
-      - run: "python3 -m pip install --only-binary=:all: -r tests/browser-requirements.txt"
-      - run: python3 -m playwright install --with-deps chromium --only-shell
+      - id: pip
+        run: "bash tests/install-evidence.sh pip python3 -m pip install --only-binary=:all: -r tests/browser-requirements.txt"
+      - id: chromium
+        run: bash tests/install-evidence.sh chromium python3 -m playwright install --with-deps chromium --only-shell
+      - name: Record setup outcomes
+        if: always()
+        run: >-
+          bash tests/install-evidence.sh summary
+          node=${{ steps.node.outcome }} npm=${{ steps.dependencies.outcome }}
+          python=${{ steps.python.outcome }} pip=${{ steps.pip.outcome }}
+          chromium=${{ steps.chromium.outcome }}
       - run: npm run test:browser
       - name: Check browser evidence
         run: python3 -B tests/check_evidence.py browser
@@ -85,25 +99,39 @@ jobs:
           persist-credentials: false
       - name: Built ${{ env.CP_SHA }}
         run: test "$(git rev-parse HEAD)" = "$CP_SHA"
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - name: Initialize install evidence
+        run: bash tests/install-evidence.sh init
+      - id: node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - run: npm ci
+      - id: dependencies
+        run: bash tests/install-evidence.sh npm npm ci
       - run: npm run typecheck:test
       - run: npm run lint
       - run: npm test
       - run: npm run build
       - run: python3 -B .github/pages/site_files.py
       - name: Set up Python
+        id: python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.12.14'
           check-latest: false
           allow-prereleases: false
           architecture: x64
-      - run: "python3 -m pip install --only-binary=:all: -r tests/browser-requirements.txt"
-      - run: python3 -m playwright install --with-deps chromium --only-shell
+      - id: pip
+        run: "bash tests/install-evidence.sh pip python3 -m pip install --only-binary=:all: -r tests/browser-requirements.txt"
+      - id: chromium
+        run: bash tests/install-evidence.sh chromium python3 -m playwright install --with-deps chromium --only-shell
+      - name: Record setup outcomes
+        if: always()
+        run: >-
+          bash tests/install-evidence.sh summary
+          node=${{ steps.node.outcome }} npm=${{ steps.dependencies.outcome }}
+          python=${{ steps.python.outcome }} pip=${{ steps.pip.outcome }}
+          chromium=${{ steps.chromium.outcome }}
       - run: python3 -B tests/browser_runner.py --smoke
       - name: Check smoke evidence
         run: python3 -B tests/check_evidence.py smoke

@@ -5,6 +5,17 @@ import sys
 from browser_runner import CASES, EVIDENCE, scripts
 
 
+def check_install(folder):
+    outcomes = (folder/'outcomes.log').read_text().splitlines()
+    if outcomes != [name+'=success' for name in ('node', 'npm', 'python', 'pip', 'chromium')]:
+        raise ValueError('Incomplete setup')
+    if not (folder/'context.log').stat().st_size:
+        raise ValueError('Missing runner context')
+    for stage in ('npm', 'pip', 'chromium'):
+        if not (folder/(stage+'.log')).read_text().endswith(f'stage={stage} exit=0\n'):
+            raise ValueError('Missing install evidence: '+stage)
+
+
 def check(folder, smoke):
     report = json.loads((folder/'report.json').read_text())
     paths = scripts(('smoke',) if smoke else CASES)
@@ -32,5 +43,6 @@ if __name__ == '__main__':
     kind, = sys.argv[1:]
     if kind not in ('browser', 'smoke'):
         raise ValueError(kind)
+    check_install(EVIDENCE/'install')
     folder, = EVIDENCE.glob(kind+'-*')
     check(folder, kind == 'smoke')
