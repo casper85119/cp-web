@@ -7,6 +7,7 @@
     "dev": "npm run dev --workspace=apps/web",
     "build": "npm run build --workspace=apps/web",
     "test": "vitest run",
+    "test:browser": "python3 -B tests/browser_runner.py",
     "test:watch": "vitest --watch",
     "typecheck:test": "tsc -p packages/shared && tsc -p packages/domain-model && tsc -p packages/geometry-core && tsc -p packages/application-core && tsc -p packages/renderer-2d && tsc -p tests",
     "lint": "npm run lint --workspace=apps/web && eslint packages tests benchmarks",

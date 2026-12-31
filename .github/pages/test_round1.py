@@ -10,7 +10,7 @@ import provenance as ci
 import publish as pub
 import snapshot
 from site_files import digest, read_tree
-from test_pages import MAIN, HEAD, BRANCH, archive, pull, site
+from test_pages import MAIN, HEAD, BRANCH, archive, pull, site, successful_jobs
 
 
 class Lifecycle(unittest.TestCase):
@@ -152,11 +152,8 @@ class Lifecycle(unittest.TestCase):
                 i = rid-100
                 sha = HEAD if i else MAIN
                 if '/jobs' in route:
-                    jobs = [dict(run_id=rid, run_attempt=1, head_sha=sha, name=name,
-                                 conclusion='success', steps=[dict(name=step, conclusion='success')])
-                            for name, step in [('verify', 'Tested '+('c'*40 if i else MAIN)),
-                                               ('static', 'Built '+sha)]]
-                    return dict(total_count=2, jobs=jobs)
+                    jobs = successful_jobs(rid, sha, 'c'*40 if i else MAIN)
+                    return dict(total_count=3, jobs=jobs)
                 source = dict(id=rid, repository_id=ci.RID, head_repository_id=ci.RID, head_sha=sha)
                 artifact = dict(id=rid, name=f'static-{rid}-1', expired=False, workflow_run=source,
                                 size_in_bytes=len(data[i]), digest=digest(data[i]))

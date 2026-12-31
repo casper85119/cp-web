@@ -1,9 +1,8 @@
-"""Run with external Python Playwright and system Chromium after npm run dev."""
-from playwright.sync_api import sync_playwright
+"""Run via npm run test:browser."""
+from browser_session import session, open_app, fulfill
 
-with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path='/usr/bin/chromium',
-                                 args=['--enable-unsafe-swiftshader'])
+
+with session() as browser:
     page = browser.new_page(viewport={'width': 1440, 'height': 900})
     page.set_default_timeout(10000)
     page_errors = []
@@ -20,7 +19,7 @@ with sync_playwright() as pw:
                                     'useState(() => createEditor(samples[0])); window.editor = editor;')
         else:
             source += '\nwindow.decimal = d;'
-        route.fulfill(response=response, body=source)
+        fulfill(route, response, source)
 
     page.route('**/src/App.tsx*', instrument)
     page.route('**/src/samples.ts*', instrument)
@@ -35,7 +34,7 @@ with sync_playwright() as pw:
         return add.call(this, type, fn, options)
       }
     }""")
-    page.goto('http://localhost:5173/cp-web/')
+    open_app(page, 1)
     page.wait_for_function('window.editor?.snapshot().status')
     run = page.evaluate
     print(browser.version, run('editor.snapshot().status'))
@@ -399,7 +398,7 @@ with sync_playwright() as pw:
     page.on('pageerror', lambda error: page_errors.append(error))
     page.route('**/src/main.tsx*', instrument)
     page.route('**/src/App.tsx*', instrument)
-    page.goto('http://localhost:5173/cp-web/')
+    open_app(page, 2)
     page.wait_for_function('window.editor?.snapshot().status')
     run = page.evaluate
     canvas = page.locator('.host canvas')
@@ -421,4 +420,3 @@ with sync_playwright() as pw:
     print('PASS: no uncaught page errors')
     print('PASS: Fit, empty, listener cleanup, resize, DPR 2')
     print('PASS: resize, camera, rejection, cancel/discard, context loss and recovery')
-    browser.close()

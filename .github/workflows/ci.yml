@@ -30,12 +30,66 @@ jobs:
       - run: npm run build
       - run: python3 -B -m unittest discover -s .github/pages
 
-  static:
-    needs: verify
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     env:
+      CP_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+      CP_BASE: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Initialize install evidence
+        run: bash tests/install-evidence.sh init
+      - id: node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - id: dependencies
+        run: bash tests/install-evidence.sh npm npm ci
+      - name: Set up Python
+        id: python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12.14'
+          check-latest: false
+          allow-prereleases: false
+          architecture: x64
+      - id: pip
+        run: "bash tests/install-evidence.sh pip python3 -m pip install --only-binary=:all: -r tests/browser-requirements.txt"
+      - id: chromium
+        run: bash tests/install-evidence.sh chromium python3 -m playwright install --with-deps chromium --only-shell
+      - name: Record setup outcomes
+        if: always()
+        run: >-
+          bash tests/install-evidence.sh summary
+          node=${{ steps.node.outcome }} npm=${{ steps.dependencies.outcome }}
+          python=${{ steps.python.outcome }} pip=${{ steps.pip.outcome }}
+          chromium=${{ steps.chromium.outcome }}
+      - run: npm run test:browser
+      - name: Check browser evidence
+        run: python3 -B tests/check_evidence.py browser
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: browser-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: browser-evidence/
+          if-no-files-found: error
+      - name: Browser tested ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+  static:
+    needs: [verify, browser]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CP_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+      CP_BASE: ${{ github.event.pull_request.base.sha || github.sha }}
       CP_PR: ${{ github.event.pull_request.number || '0' }}
       CP_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -45,16 +99,51 @@ jobs:
           persist-credentials: false
       - name: Built ${{ env.CP_SHA }}
         run: test "$(git rev-parse HEAD)" = "$CP_SHA"
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - name: Initialize install evidence
+        run: bash tests/install-evidence.sh init
+      - id: node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - run: npm ci
+      - id: dependencies
+        run: bash tests/install-evidence.sh npm npm ci
       - run: npm run typecheck:test
       - run: npm run lint
       - run: npm test
       - run: npm run build
       - run: python3 -B .github/pages/site_files.py
+      - name: Set up Python
+        id: python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12.14'
+          check-latest: false
+          allow-prereleases: false
+          architecture: x64
+      - id: pip
+        run: "bash tests/install-evidence.sh pip python3 -m pip install --only-binary=:all: -r tests/browser-requirements.txt"
+      - id: chromium
+        run: bash tests/install-evidence.sh chromium python3 -m playwright install --with-deps chromium --only-shell
+      - name: Record setup outcomes
+        if: always()
+        run: >-
+          bash tests/install-evidence.sh summary
+          node=${{ steps.node.outcome }} npm=${{ steps.dependencies.outcome }}
+          python=${{ steps.python.outcome }} pip=${{ steps.pip.outcome }}
+          chromium=${{ steps.chromium.outcome }}
+      - run: python3 -B tests/browser_runner.py --smoke
+      - name: Check smoke evidence
+        run: python3 -B tests/check_evidence.py smoke
+      - name: Upload smoke evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: smoke-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: browser-evidence/
+          if-no-files-found: error
+      - name: Smoke tested ${{ env.CP_SHA }}
+        run: test "$(git rev-parse HEAD)" = "$CP_SHA"
       - id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

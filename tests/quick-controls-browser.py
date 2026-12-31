@@ -1,13 +1,13 @@
-"""TASK-013B. Run against npm run dev with external Playwright and Chromium."""
-from playwright.sync_api import sync_playwright
+"""Run via npm run test:browser."""
+from browser_session import session, open_app
 
-with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--enable-unsafe-swiftshader'])
+
+with session() as browser:
     page = browser.new_page(viewport={'width': 1440, 'height': 960})
     page.set_default_timeout(8000)
     errors = []
     page.on('pageerror', lambda error: errors.append(error))
-    page.goto('http://localhost:5173/cp-web/')
+    open_app(page, 1)
     page.wait_for_function("document.querySelector('footer span').textContent.includes('.')")
     assert not page.locator('button button').count()
     assert page.locator('.object-row').evaluate_all("""rows => rows.length === 35 && rows.every(r =>
@@ -74,4 +74,3 @@ with sync_playwright() as pw:
     assert selected.all_text_contents() == targets
     assert canvas.evaluate('c => c === original') and not errors, errors
     print(browser.version, 'WebGL PASS 35 rows, Blur, modifiers, Tab/Space/Enter, inheritance, focus, canvas')
-    browser.close()

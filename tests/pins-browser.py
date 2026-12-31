@@ -1,5 +1,5 @@
-"""Run with external Python Playwright, system Chromium and npm run dev."""
-from playwright.sync_api import sync_playwright
+"""Run via npm run test:browser."""
+from browser_session import session, open_app, fulfill
 
 
 def check(browser, dpr):
@@ -17,16 +17,16 @@ def check(browser, dpr):
           window.frame = () => ({camera, accepted});
           window.pins = () => app.stage.children[1].children;
         ''').replace('keys.push(pin.styleKey);', 'keys.push(pin.styleKey); nodes.push(pin);')
-        route.fulfill(response=response, body=source)
+        fulfill(route, response, source)
 
     def observe_editor(route):
         response = route.fetch()
         init = 'useState(() => createEditor(samples[0]));'
-        route.fulfill(response=response, body=response.text().replace(init, init + ' window.state = editor.snapshot;'))
+        fulfill(route, response, response.text().replace(init, init + ' window.state = editor.snapshot;'))
 
     page.route('**/src/App.tsx*', observe_editor)
     page.route('**/renderer-2d/src/browser.ts*', inspect)
-    page.goto('http://localhost:5173/cp-web/')
+    open_app(page, dpr)
     page.wait_for_function('window.app?.stage?.children.length === 2')
     run = page.evaluate
     canvas = page.locator('.host canvas')
@@ -193,8 +193,6 @@ def check(browser, dpr):
     page.close()
 
 
-with sync_playwright() as pw:
-    chromium = pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--enable-unsafe-swiftshader'])
+with session() as chromium:
     for ratio in (1, 2):
         check(chromium, ratio)
-    chromium.close()

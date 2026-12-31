@@ -1,5 +1,5 @@
-"""TASK-014A. Run with npm run dev, external Playwright and system Chromium."""
-from playwright.sync_api import sync_playwright
+"""Run via npm run test:browser."""
+from browser_session import session, open_app, fulfill
 
 
 def check(browser, dpr):
@@ -32,11 +32,11 @@ def check(browser, dpr):
                     paths.length === 1 && paths[0].item.id === id;
                 };
             ''').replace('accepted = frame;', 'accepted = frame; window.count++;')
-        route.fulfill(response=response, body=source)
+        fulfill(route, response, source)
 
     page.route('**/src/App.tsx*', observe)
     page.route('**/renderer-2d/src/browser.ts*', observe)
-    page.goto('http://localhost:5173/cp-web/')
+    open_app(page, dpr)
     page.wait_for_function('window.editor?.snapshot().status && window.snap')
     run = page.evaluate
     run('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
@@ -183,8 +183,6 @@ def check(browser, dpr):
     page.close()
 
 
-with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--enable-unsafe-swiftshader'])
+with session() as browser:
     for factor in [1, 2]:
         check(browser, factor)
-    browser.close()

@@ -1,5 +1,5 @@
-"""Run with npm run dev, external Python Playwright and system Chromium."""
-from playwright.sync_api import sync_playwright
+"""Run via npm run test:browser."""
+from browser_session import session, open_app, fulfill, observe_gpu
 
 
 def check(browser):
@@ -23,11 +23,11 @@ def check(browser):
                 keys.push(pin.styleKey);
                 prepared.push([pin,pin.styleKey]);
             ''')
-        route.fulfill(response=response, body=source)
+        fulfill(route, response, source)
 
     page.route('**/src/App.tsx*', observe)
     page.route('**/renderer-2d/src/browser.ts*', observe)
-    page.goto('http://localhost:5173/cp-web/')
+    open_app(page, 1)
     page.wait_for_function('window.editor?.snapshot().status && window.snapshot')
     run = page.evaluate
     toggle = page.get_by_label('Show Pin Numbers')
@@ -94,6 +94,7 @@ def check(browser):
         && !now.showPins && !now.layer.children.length && !now.status.unavailable && editor.canEdit()
         && original===app.canvas && gl===app.renderer.gl && app.renderer.resolution===2
     }''')
+    observe_gpu(page, 2)
     run('window.saved=snapshot(); prepared.length=0')
     click_toggle()
     assert not toggle.is_checked() and run('sameFrame() && editor.canEdit()')
@@ -115,7 +116,5 @@ def check(browser):
     page.close()
 
 
-with sync_playwright() as pw:
-    chromium = pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--enable-unsafe-swiftshader'])
+with session() as chromium:
     check(chromium)
-    chromium.close()

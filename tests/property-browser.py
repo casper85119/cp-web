@@ -1,5 +1,5 @@
-"""Run against npm run dev with external Playwright and system Chromium."""
-from playwright.sync_api import sync_playwright
+"""Run via npm run test:browser."""
+from browser_session import session, open_app
 
 
 def check(browser, dpr):
@@ -7,7 +7,7 @@ def check(browser, dpr):
     page.set_default_timeout(8000)
     errors = []
     page.on('pageerror', lambda exc: errors.append(str(exc)))
-    page.goto('http://localhost:5173/cp-web/')
+    open_app(page, dpr)
     page.wait_for_function("document.querySelector('footer span').textContent.includes('.')")
 
     def field(name):
@@ -178,8 +178,6 @@ def check(browser, dpr):
     page.close()
 
 
-with sync_playwright() as pw:
-    chromium = pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--enable-unsafe-swiftshader'])
+with session() as chromium:
     for ratio in (1, 2):
         check(chromium, ratio)
-    chromium.close()

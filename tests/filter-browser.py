@@ -1,5 +1,6 @@
-"""Run with npm run dev, external Playwright and system Chromium."""
-from playwright.sync_api import sync_playwright, expect
+"""Run via npm run test:browser."""
+from browser_session import session, open_app, fulfill
+from playwright.sync_api import expect
 
 
 def check(browser):
@@ -19,11 +20,11 @@ def check(browser):
             window.state = editor.snapshot;
             window.subscribe = editor.subscribe;
         ''')
-        route.fulfill(response=response, body=source)
+        fulfill(route, response, source)
 
     page.route('**/src/App.tsx*', observe)
     page.route('**/renderer-2d/src/browser.ts*', observe)
-    page.goto('http://localhost:5173/cp-web/')
+    open_app(page, 1)
     page.wait_for_function('window.state?.().status')
     run = page.evaluate
     run('''() => {
@@ -165,7 +166,5 @@ def check(browser):
     page.close()
 
 
-with sync_playwright() as pw:
-    chromium = pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--enable-unsafe-swiftshader'])
+with session() as chromium:
     check(chromium)
-    chromium.close()
