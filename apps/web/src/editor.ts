@@ -1,3 +1,4 @@
+import { createObject, type CreateDraft } from './creation.ts'
 import { boxTargets, reduceBatch, empty, reconcile, reduceSelection, same, type Selection } from './selection.ts'
 import {
   addCollectionObject, removeCollectionObject, updateCollectionObject,
@@ -9,6 +10,7 @@ import { loadSample, pinLabels, project } from './scene.ts'
 import type { Sample } from './samples.ts'
 
 type Edit =
+  | { kind: 'create', draft: CreateDraft, generation: number }
   | { kind: 'add', object: FootprintObject }
   | { kind: 'remove', id: ObjectId }
   | { kind: 'update', id: ObjectId, operation: CollectionObjectOperation, context?: string }
@@ -21,7 +23,7 @@ interface View {
 }
 type Connect = (items: readonly Item[], report: (status: Status) => void, fail: (reason: string) => void, pick: PickHandler, selection: Selection, labels: readonly PinLabel[]) => View
 
-function candidate(collection: ObjectCollection, edit: Edit) {
+function candidate(collection: ObjectCollection, edit: Exclude<Edit, { kind: 'create' }>) {
   switch (edit.kind) {
     case 'add': return addCollectionObject(collection, edit.object)
     case 'remove': return removeCollectionObject(collection, edit.id)
@@ -150,12 +152,16 @@ export function createEditor(sample: Sample) {
     let projecting = false
     try {
       if (!scene.collection || !current?.ready()) throw new Error('Renderer not ready')
-      const collection = candidate(scene.collection, edit)
+      if (edit.kind === 'create' && edit.generation !== state.generation) throw new Error('Sample changed')
+      const operation = edit.kind === 'create'
+        ? { kind: 'add' as const, object: createObject(scene.collection, edit.draft) } : edit
+      const collection = candidate(scene.collection, operation)
       if (epoch !== token || !current.ready()) throw new Error('Renderer changed')
       if (collection === scene.collection) {
         return { ok: true, nextState: state.rejection ? { ...state, rejection: undefined } : undefined }
       }
-      const target = reconcile(collection, selection)
+      const target = operation.kind === 'add'
+        ? reduceSelection(empty, { id: collection.objects[collection.objects.length - 1].common.id }) : reconcile(collection, selection)
       projecting = true
       const next = Object.freeze({ sample: scene.sample, error: undefined, ...project(collection, state.showPins) })
       if (epoch !== token) throw new Error('Renderer changed')
@@ -166,7 +172,7 @@ export function createEditor(sample: Sample) {
     } catch (reason) {
       const prefix = edit.kind === 'update' && edit.context ? edit.context + ' — ' : ''
       const error = prefix + String(reason) + (projecting ? ' — Adjust the view and retry.' : '')
-      const nextState = epoch === token && !state.fatal ? { ...state, rejection: error } : undefined
+      const nextState = edit.kind !== 'create' && epoch === token && !state.fatal ? { ...state, rejection: error } : undefined
       return { ok: false, error, nextState }
     }
   }

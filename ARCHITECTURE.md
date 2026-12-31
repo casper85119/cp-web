@@ -93,6 +93,8 @@ PropertyEditor.tsx 管理焦點事件與局部固定點。property.ts 分離暫�
 
 ### TASK-011 工作階段（TD-EDIT-01～09）
 
+AddObject.tsx 使用原生模態對話框保存字串草稿。提交時 editor.ts 在同步交易內驗證世代與就緒狀態，creation.ts 使用最新同類名稱、安全 UUID 與公開 Factory 建立單筆候選。新增經 addCollectionObject 後以新物件 ID 單選，連同標籤及高亮由當前相機一次接受。更新及移除仍依既有選取協調規則處理。
+
 apps/web 的 editor.ts 以同步 dispatch 委派公開集合操作。每次讀取最新快照，拒絕重入和未就緒的編輯。核心同值結果共用原投影。其餘候選依物件及層 ID 調整選取，再由 scene.ts 投影。React 透過 useSyncExternalStore 訂閱，從當前 rows 解析屬性。切換樣本時遞增世代，連線另以序號隔離 StrictMode 重掛載與逾期回呼。
 
 renderer-2d 的 prepare 使用實際 Camera 和 viewport 產生邊界、格線、路徑與高亮。確認視圖有效才清除 Graphics 並使用該結果繪製。成功後更新 Fit 邊界並發布工作階段快照，Dirty 持續到確認捨棄。可預見的候選錯誤保留舊畫面。繪製故障或 context lost 則釋放資源、清空游標及狀態讀數，保留最後接受的快照。GPU 像素原子性、自動復原與通用交易框架仍未提供。

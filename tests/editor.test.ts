@@ -1,3 +1,4 @@
+import { defaults } from '../apps/web/src/creation.ts'
 import { expect, test, vi } from 'vitest'
 import { decimal as d } from '@cp-web/shared'
 import { point2D, type ObjectId } from '@cp-web/domain-model'
@@ -113,7 +114,7 @@ test('10–13 layer identity follows type and order, fallback only for removed t
   e.dispatch({ kind: 'remove', id: pad })
   expect(e.snapshot().selection).toEqual([])
   expect(e.dispatch({ kind: 'add', object: land }).ok).toBe(true)
-  expect(e.snapshot().selection).toEqual([])
+  expect(e.snapshot().selection).toEqual([{ id: pad }])
   e.select({ id: pad, layerId: primary.id })
   e.update(pad, { kind: 'removePadstackLayer', layerId })
   expect(e.snapshot().selection[0].layerId).toBe(primary.id)
@@ -425,4 +426,65 @@ test('box excludes an all-hidden Land and rejects the prior complete batch', asy
   expect(e.snapshot()).toBe(hidden)
   pick(batch(), keys, () => true)
   expect(e.snapshot().selection).toEqual([{ id: pin }])
+})
+
+test('CRT AC14–16/21 one accept with parent selection, no reentry or fit', async () => {
+  const e = await setup()
+  e.select({ id })
+  e.select({ id: pin }, { shiftKey: true })
+  e.setShowPins(false)
+  const before = e.snapshot()
+  const create = () => e.dispatch({ kind: 'create', generation: 0, draft: { ...defaults, kind: 'land', pinNumber: '09' } })
+  const nested = vi.fn(() => create().ok)
+  e.subscribe(nested)
+  e.view.accept.mockClear()
+  expect(create().ok).toBe(true)
+  const after = e.snapshot()
+  const objects = after.scene.collection!.objects
+  expect(objects).toHaveLength(original.length + 1)
+  before.scene.collection!.objects.forEach((o, i) => expect(objects[i]).toBe(o))
+  expect(after.selection).toEqual([{ id: objects.at(-1)!.common.id }])
+  expect(e.view.accept).toHaveBeenCalledTimes(1)
+  expect(e.view.accept.mock.lastCall).toEqual([after.scene.items, after.selection, []])
+  expect(nested).toHaveReturnedWith(false)
+  expect(after.dirty).toBe(true)
+  expect(after.showPins).toBe(false)
+  expect(after.scene.sample).toBe(ic)
+  expect(e.view.fit).not.toHaveBeenCalled()
+})
+
+test('CRT AC01/18/19 preserve accepted snapshot on rejection, stale generation and fatal', async () => {
+  const e = await setup()
+  e.select({ id })
+  const before = e.snapshot()
+  const create = (draft = defaults, generation = 0) => {
+    expect(e.dispatch({ kind: 'create', draft, generation }).ok).toBe(false)
+    expect(e.snapshot().scene).toBe(before.scene)
+    expect(e.snapshot().selection).toBe(before.selection)
+    expect(e.snapshot().dirty).toBe(false)
+    expect(e.paint).toHaveBeenCalledTimes(1)
+  }
+  e.view.accept.mockClear()
+  create(defaults, -1)
+  e.view.ready.mockReturnValueOnce(false)
+  create()
+  create({ ...defaults, width: '0' })
+  create({ ...defaults, kind: 'lead', pinNumber: '1' })
+  create({ ...defaults, x: '100000000000000000000' })
+  expect(e.view.accept).not.toHaveBeenCalled()
+  create({ ...defaults, shape: 'circle', radius: '100000000' })
+  expect(e.view.accept).toHaveBeenCalledTimes(1)
+  e.view.accept.mockImplementationOnce(() => { e.fail('lost'); return true })
+  create()
+  expect(e.snapshot().fatal).toBe('lost')
+  create()
+  expect(e.view.accept).toHaveBeenCalledTimes(2)
+})
+
+test('CRT AC01 empty collection accepts create', async () => {
+  const e = await setup()
+  for (const o of original) expect(e.dispatch({ kind: 'remove', id: o.common.id }).ok).toBe(true)
+  expect(e.snapshot().scene.collection!.objects).toHaveLength(0)
+  expect(e.dispatch({ kind: 'create', draft: defaults, generation: 0 }).ok).toBe(true)
+  expect(e.snapshot().selection).toHaveLength(1)
 })

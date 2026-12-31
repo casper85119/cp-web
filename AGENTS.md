@@ -123,3 +123,7 @@ P40 適用值域、各類容差、其餘 Undo / Redo 範圍與歷史管理、匯
 - V3.1 方案 C 以固定 Spec Commit 取得原文並核對 SHA-256 與 Git blob。方案 B 備援須使用人工授權的相同附件。本次另以方案 B 接受[限定範圍審查](docs/reviews/TASK-INFRA-001-ACTIONS-REVIEW.md)，不可擴大解讀。基礎設施另計，保留五項產品任務的品質追蹤。
 - 依[發布手冊](docs/pages.md)執行。修改發布邏輯時加跑 `python3 -B -m unittest discover -s .github/pages`。不得由 Agent 啟用、手動部署、變更保護規則或合併。
 - V3.2 仍為提案，僅於 Owner 完成真實整合驗收後啟用。可見行為須記錄人工驗收、當前 Head、Base、部署版本及網址，另需獨立審查、CI 與人工合併。程式或基準變動後重驗受影響項目。純文件免瀏覽器操作，只有獨立證明功能不變且核實當前身分與 CI，才可沿用先前功能證據。合併後核對 main CI、部署與正式版 SHA。
+
+## TASK-014A Object Create
+
+- 遵守 [Frozen Spec](docs/tasks/TASK-014A.md) 與 OBJECT_MODEL_SPEC §20。沿用 TASK-013D 腳號契約及環境輸入精度。新增與單選新物件須在同一 Editor 交易及同一畫面接受，禁止另行選取或自動 Fit。更新及移除沿用既有選取協調。
