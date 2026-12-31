@@ -17,9 +17,9 @@ test('AC01–07 hidden primary, reordered locked stack and rotated asymmetric le
   expect(project(build('Shape Gallery')).labels).toEqual([])
   expect(labels(core.setLeadPinNumber(lead, ''), core.setLandPinNumber(land, ''))).toEqual([])
   const shape = build('Shape Gallery').objects.find(o => o.kind === 'lead')!
-  const rotated = core.setObjectRotation(core.setLeadPinNumber(shape, '001 中  a'), d('37'))
+  const rotated = core.setObjectRotation(core.setLeadPinNumber(shape, '001-A/+a'), d('37'))
   const [label] = labels(core.setObjectLocked(rotated, true))
-  expect(label.text).toBe('001 中  a')
+  expect(label.text).toBe('001-A/+a')
   expect(label.center).toEqual(boundsCenter(shapeWorldBounds(rotated.placedShape)))
   expect(label.center.x.equals(rotated.placedShape.transform.position.x)).toBe(false)
   const [a, b] = land.layers

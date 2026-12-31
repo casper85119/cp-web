@@ -14,10 +14,17 @@ def check(browser, dpr):
         source = response.text().replace('const app = new Application();', '''
           const app = window.app = new Application();
           window.nodes ??= [];
+          window.frame = () => ({camera, accepted});
           window.pins = () => app.stage.children[1].children;
         ''').replace('keys.push(pin.styleKey);', 'keys.push(pin.styleKey); nodes.push(pin);')
         route.fulfill(response=response, body=source)
 
+    def observe_editor(route):
+        response = route.fetch()
+        init = 'useState(() => createEditor(samples[0]));'
+        route.fulfill(response=response, body=response.text().replace(init, init + ' window.state = editor.snapshot;'))
+
+    page.route('**/src/App.tsx*', observe_editor)
     page.route('**/renderer-2d/src/browser.ts*', inspect)
     page.goto('http://localhost:5173/cp-web/')
     page.wait_for_function('window.app?.stage?.children.length === 2')
@@ -59,7 +66,7 @@ def check(browser, dpr):
     click_toggle()
     assert page.get_by_label('center left').get_attribute('aria-pressed') == 'true'
     assert not page.locator('.dirty').count()
-    long = '001 aA  Ω' + 'W'*26
+    long = '001-aA_+Z' + 'W'*26
     pin.fill(long)
     click_toggle()  # ordinary blur commits while hidden
     assert run('pins()[8].text') == long and page.locator('.dirty').count()
@@ -137,6 +144,48 @@ def check(browser, dpr):
     page.wait_for_function('app.stage?.children.length===2 && !pins().length')
     click_toggle()
     assert run('pins().length') == 16
+    # PNV AC07–09. Observe accepted state and actual Pixi labels across rejected edits.
+    error = page.locator('.field-error')
+    for kind, index in [('lead', 8), ('land', 0)]:
+        page.locator('section.' + kind + ' button').first.click()
+        anchor = page.get_by_label('center left')
+        if kind == 'lead':
+            anchor.click()
+        for key, invalid in [('Enter', 'A Ω'), ('Tab', '全形')]:
+            run("""() => {
+                window.saved = state()
+                window.oldFrame = frame()
+                window.oldCamera = JSON.stringify(frame().camera)
+                window.oldPins = pins().slice()
+            }""")
+            pin.select_text()
+            page.keyboard.insert_text(invalid)
+            assert pin.input_value() == invalid
+            pin.evaluate("""n => n.dispatchEvent(new KeyboardEvent('keydown',
+                {key:'Enter', isComposing:true, bubbles:true}))""")
+            assert not error.count()
+            pin.press(key)
+            assert 'ASCII' in error.inner_text() and pin.input_value() == invalid
+            assert run("""state().scene === saved.scene && state().selection === saved.selection
+                && state().dirty === saved.dirty && frame().accepted === oldFrame.accepted
+                && JSON.stringify(frame().camera) === oldCamera
+                && pins().length === oldPins.length && pins().every((p,i) => p === oldPins[i])""")
+            if kind == 'lead':
+                assert anchor.get_attribute('aria-pressed') == 'true'
+            if key == 'Enter':
+                pin.press('Escape')
+                assert pin.input_value() == '1' and not error.count()
+        pin.fill('001+')
+        pin.press('Enter')
+        assert not error.count() and pin.input_value() == '001+' and run('state().dirty')
+        assert run('i => pins()[i].text', index) == '001+'
+        pin.fill('bad pin')
+        pin.press('Enter')
+        assert error.is_visible()
+        page.locator('section.outline button').first.click()
+        assert not error.count() and not pin.count()
+        page.locator('section.' + kind + ' button').first.click()
+        assert pin.input_value() == '001+'
     assert not errors, errors
     assert run('nodes.filter(p=>!p.destroyed).length===16')
     print(browser.version, 'DPR', dpr, 'initial x/y/h/w', initial, 'long', before,

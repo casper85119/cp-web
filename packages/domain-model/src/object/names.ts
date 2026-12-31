@@ -9,7 +9,9 @@ export function validateObjectName(value: unknown): void {
 }
 
 export function validatePinNumber(value: unknown): void {
-  if (value !== '') validateText(value, 'pin number')
+  if (typeof value !== 'string' || /[^!-~]/.test(value)) {
+    throw new TypeError('Invalid Pin Number. Use English letters, digits or ASCII punctuation without whitespace, or leave it empty.')
+  }
 }
 
 export function nextName(prefix: string, existingNames: readonly string[]): string {
