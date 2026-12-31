@@ -64,6 +64,8 @@ class InstallEvidence(unittest.TestCase):
         source = (ROOT/'.github/workflows/ci.yml').read_text()
         browser, static = source.split('  browser:\n')[1].split('  static:\n')
         for job in (browser, static):
+            self.assertEqual([line.strip() for line in job.splitlines() if line.strip().startswith("runs-on:")],
+                             ["runs-on: ubuntu-24.04"])
             steps = ['install-evidence.sh init', 'actions/setup-node', 'install-evidence.sh npm npm ci',
                      'actions/setup-python', 'install-evidence.sh pip python3 -m pip',
                      'install-evidence.sh chromium python3 -m playwright install --with-deps chromium --only-shell',

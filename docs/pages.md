@@ -117,3 +117,9 @@ BOOT-D01 A 僅限本 PR。舊 main 僅接受兩個 jobs 及相同 CI blob，預�
 ### 安裝失敗診斷（INF-R02）
 
 browser 與 static 於 checkout 身分核對後、setup-node 前初始化 browser-evidence/install。context.log 記錄版本身分及 runner 映像，outcomes.log 記錄 Node、npm、Python、pip、Chromium 步驟結果。npm.log、pip.log、chromium.log 含可取得的工具版本、安裝輸出與原始退出碼，過濾網址及敏感欄位。Action 內部錯誤另查該步驟的 Actions 日誌。安裝失敗仍嘗試上傳診斷，完整安裝紀錄與測試證據均通過才可產生成功標記。checkout 失敗或 runner 中斷可能無法取得檔案。
+
+### Browser CI 的 Ubuntu 版本（INF-R01）
+
+browser 與 static 固定使用 GitHub 託管的 ubuntu-24.04 x64。兩者都需要 Playwright 管理的 Chromium Headless Shell。前兩次 CI 的 ubuntu-latest 已切換至 Ubuntu 26.04.1，固定的 Playwright 1.56.0 套件所附驅動不支援該平台。verify、Publisher 與狀態更新不安裝瀏覽器，沿用原 runner。
+
+24.04 標籤固定發行版，映像修訂、字型與系統套件仍可能更新。從 install/context.log 核對實際 OS 與映像版本。升級前先核對 GitHub runner 支援期限、Python x64 可用性、Playwright 平台支援與對應 Chromium revision。兩個 job 同步調整並重驗乾淨安裝、安裝失敗診斷、WebGL2/SwiftShader、七支腳本及兩種建置的 DPR 1/2 smoke。安裝失敗時保留證據並停止，不切換至系統瀏覽器。
