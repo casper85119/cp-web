@@ -66,6 +66,7 @@ def check(browser):
     assert run('sameFrame() && devicePixelRatio===2 && app.renderer.resolution===1')
     assert run('prepared.length>=8 && prepared.every(([p,k])=>p.destroyed && !app.renderer.canvasText.getReferenceCount(k))')
     assert toggle.is_enabled() and pin.is_disabled()
+    assert page.get_by_role("button", name="Add Object").is_disabled()
 
     def rejected(action):
         page.wait_for_function('prepared.length>=8')

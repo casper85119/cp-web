@@ -1,3 +1,4 @@
+import { AddObject } from './AddObject.tsx'
 import { FilterPanel } from './FilterPanel.tsx'
 import { same, summary } from './selection.ts'
 import { useState, useRef, useEffect, useSyncExternalStore } from 'react'
@@ -34,6 +35,7 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
         const sample = samples.find(s => s === e.target.value)
         if (sample) editor.change(sample, () => window.confirm('Discard unsaved changes?'))
       }}>{samples.map(s => <option key={s}>{s}</option>)}</select>
+      <AddObject key={generation} editor={editor} disabled={disabled} fatal={!!fatal} />
       <button disabled={!!(scene.error || fatal)} onClick={() => editor.fit()}>⛶ Zoom Fit</button>
     </header>
     <aside><h2>Object List <small>{scene.collection?.objects.length ?? 0}</small></h2>

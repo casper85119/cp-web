@@ -7,7 +7,7 @@ import { parseDecimalInput } from '@cp-web/shared'
 import { environment } from './samples.ts'
 import type { Row } from './scene.ts'
 
-const types: LayerType[] = ['Top', 'Bottom', 'Soldermask_Top', 'Soldermask_Bottom',
+export const layerTypes: LayerType[] = ['Top', 'Bottom', 'Soldermask_Top', 'Soldermask_Bottom',
   'Pastemask_Top', 'Pastemask_Bottom', 'Internal', 'Drill']
 
 export interface Field {
@@ -31,9 +31,9 @@ export function fields({ object, layer, visible, locked, primary }: Row) {
       { label: 'Parent ID', value: common.id },
       { label: 'Primary', value: String(primary) },
       { label: 'Layer Type', value: layer.type, disabled: locked,
-        options: types.filter(type => !object.layers.some(l => l.id !== layer.id && l.type === type)),
+        options: layerTypes.filter(type => !object.layers.some(l => l.id !== layer.id && l.type === type)),
         operation: text => {
-          const type = types.find(t => t === text)
+          const type = layerTypes.find(t => t === text)
           if (!type) throw new Error('Invalid layer type')
           return { kind: 'setPadstackLayerType', layerId: layer.id, type }
         } })
