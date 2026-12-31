@@ -22,8 +22,6 @@ export function PropertyEditor({ editor, row, disabled }: { editor: Editor, row:
         return <div key={label}>
           <label><span>{label}</span>
             {!field.operation ? <output>{value}</output> :
-              field.checkbox ? <input {...props} type="checkbox" checked={value === 'true'}
-                onChange={e => session.immediate(field, String(e.target.checked))} /> :
               field.options ? <select {...props} value={value} onChange={e => session.immediate(field, e.target.value)}>
                 {field.options.map(type => <option key={type}>{type}</option>)}
               </select> :

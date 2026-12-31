@@ -252,3 +252,15 @@ header .preview {
 .anchors button[aria-pressed=true] { background: #67e2d5; color: #152335; box-shadow: none; }
 .properties p { text-align: center; color: #abc0d7; font-size: 12px; }
 section button { overflow-wrap: anywhere; }
+
+.object-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px 32px;
+}
+
+.object-row button { min-width: 0; }
+.flag { padding: 3px 0; flex-direction: column; justify-content: center; min-height: 32px; }
+.flag small { padding: 1px 2px; font-size: 10px; color: #ffd18b; }
+.flag:disabled { color: #92a5bd; cursor: not-allowed; }
+.flag:enabled .locked { color: #ffc15c; }
+.flag:enabled .unlocked { color: #b2c3d7; }

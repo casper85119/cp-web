@@ -1,7 +1,8 @@
+import * as core from '@cp-web/application-core'
 import { test, expect, vi } from 'vitest'
 import { decimal, parseDecimalInput } from '@cp-web/shared'
 import { point2D } from '@cp-web/domain-model'
-import { createEditor } from '../apps/web/src/editor.ts'
+import { createEditor, toggleFlag } from '../apps/web/src/editor.ts'
 import { center, fields, propertySession } from '../apps/web/src/property.ts'
 import type { Row } from '../apps/web/src/scene.ts'
 import type { PickHandler, Status } from '@cp-web/renderer-2d'
@@ -36,13 +37,13 @@ test('AC01/05/09/10 exact writable surfaces and available types', async () => {
   const { e } = await setup()
   const editable = (r: Row) => Object.values(fields(r)).flat().filter(f => f.operation).map(f => f.label)
   const [board, body, circle, lead, land, primary, child] = e.snapshot().scene.rows
-  const standard = ['Object Name', 'Visible', 'Locked', 'X', 'Y', 'Rotation (°)', 'Width', 'Height']
+  const standard = ['Object Name', 'X', 'Y', 'Rotation (°)', 'Width', 'Height']
   expect(editable(board)).toEqual(standard)
   expect(editable(body)).toEqual(standard)
   expect(editable(circle)).toEqual([...standard.slice(0, -2), 'Radius'])
   expect(editable(lead)).toContain('Pin Number')
   expect(editable(land)).toEqual(['Object Name', 'Pin Number', ...standard.slice(1, -2)])
-  expect(editable(primary)).toEqual(['Layer Type', ...standard.slice(1, 3), ...standard.slice(5)])
+  expect(editable(primary)).toEqual(['Layer Type', ...standard.slice(3)])
   expect(editable(child)).toEqual(['Layer Type', ...standard.slice(1)])
   expect(field(primary, 'Layer Type').options).toHaveLength(7)
   expect(field(primary, 'Layer Type').options).not.toContain(child.layer?.type)
@@ -202,11 +203,11 @@ test('013-01 rejected width survives immediate toggles without replay, including
   blur?.()
   const reason = session.snapshot().error
   expect(reason).toBeTruthy()
-  for (const [label, value] of [['Visible', 'false'], ['Locked', 'true'], ['Locked', 'false']]) {
-    session.immediate(field(row(), label), value)
+  for (const [label, value] of [['Visible', 'false'], ['Locked', 'true'], ['Locked', 'false']] as const) {
+    toggleFlag(e, 0, row(), label)
     blur?.()
     session.finish()
-    expect(field(row(), label).value).toBe(value)
+    expect(String(label === 'Visible' ? row().visible : row().locked)).toBe(value)
     expect(session.snapshot()).toMatchObject({ label: 'Width', text: '0', error: reason })
     expect(field(row(), 'Width').value).toBe('5')
   }
@@ -334,4 +335,74 @@ test('PIN R1 only label recovery can hide pins while unavailable, with one publi
   expect(editor.snapshot().showPins).toBe(false)
   editor.setShowPins(true)
   expect(accept).toHaveBeenCalledTimes(1)
+})
+
+test('013B AC02–06 stale row toggles latest own flags, preserves multi-selection and reprojects pins', async () => {
+  const { e, accept, dispatch } = await setup()
+  const rows = () => e.snapshot().scene.rows
+  const [, , , lead, land, primary, secondary] = rows()
+  e.select(lead, { shiftKey: true })
+  const { selection, scene } = e.snapshot()
+  expect(selection).toHaveLength(2)
+  accept.mockClear()
+  toggleFlag(e, 0, primary, 'Visible')
+  expect(e.snapshot().scene.labels).toEqual(scene.labels)
+  expect(e.snapshot().scene.items).toHaveLength(scene.items!.length - 1)
+  toggleFlag(e, 0, land, 'Visible')
+  expect(e.snapshot().scene.labels).toHaveLength(scene.labels!.length - 1)
+  toggleFlag(e, 0, land, 'Locked')
+  toggleFlag(e, 0, secondary, 'Locked')
+  expect(dispatch).toHaveBeenCalledTimes(3)
+  toggleFlag(e, 0, primary, 'Visible')
+  expect(rows()[5]).toMatchObject({ visible: false, locked: true, layer: { visible: true, locked: false } })
+  toggleFlag(e, 0, land, 'Visible')
+  expect(e.snapshot().scene.labels).toEqual(scene.labels)
+  toggleFlag(e, 0, land, 'Locked')
+  toggleFlag(e, 0, lead, 'Locked')
+  expect(rows()[6].locked).toBe(false)
+  expect(rows()[3].locked).toBe(true)
+  expect(e.snapshot().selection).toBe(selection)
+  expect(e.snapshot().dirty).toBe(true)
+  expect(accept).toHaveBeenCalledTimes(7)
+})
+
+test('013B AC07–09 rejection preserves latest acceptance, readiness and generation gate callbacks', async () => {
+  const { e, accept, change, row, ready, dispatch } = await setup()
+  const target = row()
+  const toggle = () => toggleFlag(e, 0, target, 'Locked')
+  const initial = e.snapshot()
+  const update = vi.spyOn(core, 'updateCollectionObject').mockImplementationOnce(() => { throw Error('Core rejected') })
+  try {
+    toggle()
+    expect(e.snapshot().rejection).toMatch(/Package body.*Locked.*Core rejected/)
+    expect(e.snapshot().scene).toBe(initial.scene)
+    expect(e.snapshot().dirty).toBe(false)
+  } finally {
+    update.mockRestore()
+  }
+  const blur = change('Width', '6')
+  blur?.()
+  const accepted = e.snapshot()
+  accept.mockImplementationOnce(() => { throw Error('frame rejected') })
+  toggle()
+  blur?.()
+  expect(e.snapshot().rejection).toMatch(/Package body.*Locked.*frame rejected/)
+  expect(e.snapshot().selection).toBe(initial.selection)
+  expect(e.snapshot().scene).toBe(accepted.scene)
+  expect(e.snapshot().dirty).toBe(true)
+  expect(field(row(), 'Width').value).toBe('6')
+  expect(row().locked).toBe(false)
+  ready.mockReturnValueOnce(false)
+  toggle()
+  e.change('Shape Gallery', () => true)
+  e.change('IC Package', () => true)
+  await e.connect(async () => () => ({ accept, ready, fit() {}, dispose() {} }))
+  toggle()
+  expect(dispatch).toHaveBeenCalledTimes(3)
+  expect(e.snapshot().dirty).toBe(false)
+  accept.mockReturnValueOnce(false)
+  toggleFlag(e, 2, target, 'Visible')
+  expect(e.snapshot().fatal).toBeTruthy()
+  toggleFlag(e, 2, target, 'Visible')
+  expect(dispatch).toHaveBeenCalledTimes(4)
 })

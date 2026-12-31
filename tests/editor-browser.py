@@ -334,10 +334,12 @@ with sync_playwright() as pw:
     dropdown.select_option('Shape Gallery')
     page.wait_for_function('!old.isConnected && editor.snapshot().status && !editor.snapshot().dirty')
     assert canvas.count() == 1 and run('activeWheels.size === 1')
-    page.locator('section.land button').last.click()
-    assert 'Hidden' in selected()[0]
+    hidden = page.locator('section.land .object-row').last
+    hidden.locator('[aria-pressed]').click()
+    assert len(selected()) == 1 and hidden.locator('[aria-pressed=true]').count() == 1
+    assert 'Effective false' in hidden.get_by_role('switch', name='Visible').get_attribute('title')
     page.locator('section.outline button').first.click(modifiers=['Shift'])
-    assert len(selected()) == 2 and 'Locked' in selected()[0]
+    assert len(selected()) == 2 and page.locator('section.outline .object-row:has([aria-pressed=true])').get_by_role('switch', name='Locked').is_checked()
     run("""() => {
       const c = document.querySelector('.host canvas')
       const ctx = c.getContext('webgl2') || c.getContext('webgl')
