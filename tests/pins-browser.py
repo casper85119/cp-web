@@ -25,6 +25,12 @@ def check(browser, dpr):
     canvas = page.locator('.host canvas')
     assert run('app.renderer.gl instanceof WebGL2RenderingContext && app.renderer.resolution === devicePixelRatio')
     toggle = page.get_by_label('Show Pin Numbers')
+    icon = page.get_by_role('button', name='Filter', exact=True)
+
+    def click_toggle():
+        if not toggle.is_visible():
+            icon.hover()
+        toggle.click()
     assert toggle.is_checked()
     assert run('pins().length') == 16
     assert run('pins().every(p => p.style.fontSize===12 && p.resolution===devicePixelRatio && p.rotation===0 && p.anchor.x===0.5 && p.anchor.y===0.5)')
@@ -37,6 +43,8 @@ def check(browser, dpr):
     assert abs(initial[0]-x) < .01 and abs(initial[1]-y) < .01
     assert initial[2] == 18
     run('window.firstKey=pins()[0].styleKey')
+    icon.hover()
+    icon.press('Tab')
     png = canvas.screenshot()
     toggle.press('Space')
     assert not toggle.is_checked() and canvas.screenshot() != png
@@ -48,12 +56,12 @@ def check(browser, dpr):
     pin = page.get_by_label('Pin Number', exact=True)
     assert pin.input_value() == '1'
     page.get_by_label('center left').click()
-    toggle.click()
+    click_toggle()
     assert page.get_by_label('center left').get_attribute('aria-pressed') == 'true'
     assert not page.locator('.dirty').count()
     long = '001 aA  Ω' + 'W'*26
     pin.fill(long)
-    toggle.click()  # ordinary blur commits while hidden
+    click_toggle()  # ordinary blur commits while hidden
     assert run('pins()[8].text') == long and page.locator('.dirty').count()
     assert run('pins()[8].width') > 1.8*scale
     # Overhanging letters are not targets.
@@ -99,15 +107,15 @@ def check(browser, dpr):
     pin.fill('')
     pin.press('Enter')
     assert run('pins().length') == 15
-    toggle.click()
+    click_toggle()
     pin.fill('W'*6000)
     pin.press('Enter')
-    toggle.click()
+    click_toggle()
     assert not toggle.is_checked() and not run('pins().length')
     assert 'texture limit' in page.locator('main [role=alert]').inner_text()
     pin.fill('1')
     pin.press('Enter')
-    toggle.click()
+    click_toggle()
     field = page.get_by_label('X', exact=True)
     field.fill('-4.2')
     field.press('Enter')
@@ -117,9 +125,9 @@ def check(browser, dpr):
     assert run('pins().length===16 && pins()[0].x===pins()[8].x && pins()[0].y===pins()[8].y')
     assert run('pins()[0].text==="1" && pins()[8].text==="01"')
     for _ in range(3):
-        toggle.click()
-        toggle.click()
-    toggle.click()
+        click_toggle()
+        click_toggle()
+    click_toggle()
     page.once('dialog', lambda dialog: dialog.accept())
     sample = page.get_by_label('Sample')
     sample.select_option('Shape Gallery')
@@ -127,7 +135,7 @@ def check(browser, dpr):
     assert not toggle.is_checked() and run('nodes.every(p=>p.destroyed)')
     sample.select_option('IC Package')
     page.wait_for_function('app.stage?.children.length===2 && !pins().length')
-    toggle.click()
+    click_toggle()
     assert run('pins().length') == 16
     assert not errors, errors
     assert run('nodes.filter(p=>!p.destroyed).length===16')

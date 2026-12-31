@@ -31,6 +31,12 @@ def check(browser):
     page.wait_for_function('window.editor?.snapshot().status && window.snapshot')
     run = page.evaluate
     toggle = page.get_by_label('Show Pin Numbers')
+    icon = page.get_by_role('button', name='Filter', exact=True)
+
+    def click_toggle():
+        if not toggle.is_visible():
+            icon.hover()
+        toggle.click()
     page.locator('section.lead button').first.click()
     pin = page.get_by_label('Pin Number', exact=True)
     limit = run('app.renderer.gl.getParameter(app.renderer.gl.MAX_TEXTURE_SIZE)')
@@ -78,7 +84,7 @@ def check(browser):
     run('prepared.length=0')
     page.get_by_text('Zoom Fit', exact=False).evaluate('button=>button.click()')
     rejected('fit')
-    toggle.click()
+    click_toggle()
     assert not toggle.is_checked() and pin.is_enabled()
     assert run('''() => {
       const now=snapshot()
@@ -88,18 +94,18 @@ def check(browser):
         && original===app.canvas && gl===app.renderer.gl && app.renderer.resolution===2
     }''')
     run('window.saved=snapshot(); prepared.length=0')
-    toggle.click()
+    click_toggle()
     assert not toggle.is_checked() and run('sameFrame() && editor.canEdit()')
     rejected('re-enable')
     pin.fill('A01')
     pin.press('Enter')
-    toggle.click()
+    click_toggle()
     assert run('snapshot().layer.children[8].text==="A01" && snapshot().camera===saved.camera')
     print(browser.version, 'real WebGL, MAX_TEXTURE_SIZE', limit, 'recovery, edit, re-enable PASS')
 
     # Inject a draw exception separately from the real texture-size rejection.
     run('() => {window.saved=snapshot(); app.render=()=>{throw Error("injected render failure")}}')
-    toggle.click()
+    click_toggle()
     page.wait_for_function('snapshot().fatal?.includes("injected render failure")')
     assert toggle.is_disabled() and not page.locator('.host canvas').count()
     assert run('snapshot().scene===saved.scene && snapshot().showPins && !snapshot().status')
