@@ -4,7 +4,7 @@ import { point2D } from '@cp-web/domain-model'
 import { createEditor } from '../apps/web/src/editor.ts'
 import { center, fields, propertySession } from '../apps/web/src/property.ts'
 import type { Row } from '../apps/web/src/scene.ts'
-import type { PickHandler } from '@cp-web/renderer-2d'
+import type { PickHandler, Status } from '@cp-web/renderer-2d'
 
 const field = (row: Row, label: string) => {
   const found = Object.values(fields(row)).flat().find(f => f.label === label)
@@ -309,4 +309,29 @@ test('PIN AC16–22,25–29 view acceptance is independent of drafts and formal 
   fatal.accept.mockReturnValueOnce(false)
   fatal.e.setShowPins(false)
   expect(fatal.e.snapshot().fatal).toMatch(/draw/)
+})
+
+test('PIN R1 only label recovery can hide pins while unavailable, with one publication', async () => {
+  const editor = createEditor('IC Package')
+  const initial = editor.snapshot()
+  const accept = vi.fn(() => ({ scale: 25, limited: true }))
+  let report!: (status: Status) => void
+  await editor.connect(async () => (_, update) => {
+    report = update
+    return { ready: () => false, accept, fit() {}, dispose() {} }
+  })
+  report({ scale: 25, limited: true, unavailable: 'geometry' })
+  editor.setShowPins(false)
+  expect(accept).not.toHaveBeenCalled()
+  report({ scale: 25, limited: true, unavailable: 'texture', canHidePins: true })
+  const listener = vi.fn()
+  editor.subscribe(listener)
+  editor.setShowPins(false)
+  expect(listener).toHaveBeenCalledTimes(1)
+  expect(accept).toHaveBeenCalledWith(initial.scene.items, initial.selection, [])
+  expect(editor.snapshot().status).toEqual({ scale: 25, limited: true })
+  expect(editor.snapshot().scene.collection).toBe(initial.scene.collection)
+  expect(editor.snapshot().showPins).toBe(false)
+  editor.setShowPins(true)
+  expect(accept).toHaveBeenCalledTimes(1)
 })

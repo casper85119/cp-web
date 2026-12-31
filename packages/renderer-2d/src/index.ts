@@ -53,7 +53,7 @@ export function commands(items: readonly Item[], c: Camera, selection: readonly 
   return [...normal, ...overlay.map(cmd => ({ ...cmd, highlight: true, fill: false }))]
 }
 
-export type Status = { scale: number, cursor?: XY, limited: boolean, unavailable?: string }
+export type Status = { scale: number, cursor?: XY, limited: boolean, unavailable?: string, canHidePins?: boolean }
 
 export function prepare(items: readonly Item[], camera: Camera, size: XY, selection: readonly Target[] = [], labels: readonly PinLabel[] = []) {
   if (!(size.x > 0 && size.y > 0)) throw new RangeError('Empty viewport')

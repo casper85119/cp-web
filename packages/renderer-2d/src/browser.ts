@@ -14,7 +14,7 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
   const { signal } = abort
   let context: WebGLRenderingContext | WebGL2RenderingContext | undefined
   let observer: ResizeObserver | undefined
-  let initialized = false, disposed = false, pending = true, limited = false
+  let initialized = false, disposed = false, limited = false
   let camera: Camera = { x: 0, y: 0, scale: 40 }, size = xy(0, 0)
   type Frame = ReturnType<typeof prepare>
   let pinStyle: TextStyle | undefined
@@ -79,46 +79,74 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     try { dispose() } finally { fail(String(reason)) }
   }
   let unavailable: string | undefined
-  function report() {
-    status({ scale: camera.scale, limited, cursor: pointer ? world(camera, pointer) : undefined, unavailable })
+  let canHidePins = false
+  function viewStatus(): Status {
+    return { scale: camera.scale, limited, cursor: pointer ? world(camera, pointer) : undefined, unavailable, canHidePins }
   }
-  function draw() {
+  function report() {
+    status(viewStatus())
+  }
+  function draw(request?: Camera | 'fit') {
     cancelGesture()
-    if (!initialized || disposed) return
+    if (!live()) return
     if (!host.clientWidth || !host.clientHeight) {
       unavailable = 'Empty viewport'
+      canHidePins = false
       report()
       return
     }
+    const next = xy(host.clientWidth, host.clientHeight)
+    let frame: Frame, view: Camera, nextLimited: boolean
     try {
-      const next = xy(host.clientWidth, host.clientHeight)
-      const fitted = pending ? fit(next, boxes) : undefined
-      const view = fitted?.camera ?? (next.x !== size.x || next.y !== size.y ? resize(camera, size, next) : camera)
-      const frame = prepare(items, view, next, selection, labels)
-      let pins
-      try {
-        pins = preparePins(frame, labels)
-      } catch (reason) {
-        // A different DPR may exceed the texture budget of an accepted label.
-        if (!accepted) throw reason
-        unavailable = String(reason)
-        report()
-        return
+      const fitted = !accepted || request === 'fit' ? fit(next, boxes) : undefined
+      const candidate = request && request !== 'fit' ? request : camera
+      view = fitted?.camera ?? (next.x !== size.x || next.y !== size.y ? resize(candidate, size, next) : candidate)
+      nextLimited = fitted?.limited ?? (request ? false : limited)
+      frame = prepare(items, view, next, selection, labels)
+    } catch (reason) {
+      if (!accepted) return error(reason)
+      unavailable = String(reason)
+      canHidePins = false
+      report()
+      return
+    }
+    let pins
+    try {
+      pins = preparePins(frame, labels)
+    } catch (reason) {
+      if (!live()) return
+      if (!accepted) return error(reason)
+      unavailable = String(reason)
+      canHidePins = labels.length > 0
+      report()
+      return
+    }
+    if (present(frame, pins, view, next, nextLimited)) report()
+  }
+
+  // Camera, fit limit and hit paths belong to the same successfully painted frame.
+  function present(frame: Frame, pins: ReturnType<typeof preparePins>, view: Camera, viewport: XY, fitLimited: boolean) {
+    const dpr = devicePixelRatio
+    try {
+      if (app.screen.width !== viewport.x || app.screen.height !== viewport.y || app.renderer.resolution !== dpr) {
+        app.renderer.resize(viewport.x, viewport.y, dpr)
       }
-      try {
-        camera = view
-        if (fitted) limited = fitted.limited
-        pending = false
-        size = next
-        if (app.screen.width !== size.x || app.screen.height !== size.y || app.renderer.resolution !== devicePixelRatio) {
-          app.renderer.resize(size.x, size.y, devicePixelRatio)
-        }
-        paint(frame, pins.container)
-      } finally { pins.release() }
+      paint(frame, pins.container, view, viewport)
+      if (!live()) return false
+      if (viewport.x !== host.clientWidth || viewport.y !== host.clientHeight ||
+          app.renderer.resolution !== dpr || dpr !== devicePixelRatio) throw new Error('Renderer changed during draw')
+      cancelGesture()
+      camera = view
+      size = viewport
+      limited = fitLimited
       accepted = frame
       unavailable = undefined
-      report()
-    } catch (reason) { error(reason) }
+      canHidePins = false
+      return true
+    } catch (reason) {
+      error(reason)
+      return false
+    } finally { pins.release() }
   }
   function preparePins(frame: Frame, next: readonly PinLabel[]) {
     if (layer && next === labels && resolution === devicePixelRatio) {
@@ -157,15 +185,15 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
       throw reason
     }
   }
-  function paint({ lines, paths, labels: projected }: Frame, container: Container<Text>) {
+  function paint({ lines, paths, labels: projected }: Frame, container: Container<Text>, view: Camera, viewport: XY) {
     const g = app.stage.getChildAt<Graphics>(0).clear()
-    for (const x of lines.x) g.moveTo(x, 0).lineTo(x, size.y)
-    for (const y of lines.y) g.moveTo(0, y).lineTo(size.x, y)
+    for (const x of lines.x) g.moveTo(x, 0).lineTo(x, viewport.y)
+    for (const y of lines.y) g.moveTo(0, y).lineTo(viewport.x, y)
     g.stroke({ color: 0x203043, width: 1 })
-    const { x, y } = camera
-    const insideX = x >= 0 && x <= size.x, insideY = y >= 0 && y <= size.y
-    if (insideX) g.moveTo(x, 0).lineTo(x, size.y).stroke({ color: 0x367567, width: 1 })
-    if (insideY) g.moveTo(0, y).lineTo(size.x, y).stroke({ color: 0x884754, width: 1 })
+    const { x, y } = view
+    const insideX = x >= 0 && x <= viewport.x, insideY = y >= 0 && y <= viewport.y
+    if (insideX) g.moveTo(x, 0).lineTo(x, viewport.y).stroke({ color: 0x367567, width: 1 })
+    if (insideY) g.moveTo(0, y).lineTo(viewport.x, y).stroke({ color: 0x884754, width: 1 })
     if (insideX && insideY) g.circle(x, y, 3).fill(0xffffff)
     for (const { path, fill, item, highlight } of paths) {
       const color = colors[item.type ?? item.kind]
@@ -181,39 +209,40 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     projected.forEach(({ position }, index) => container.children[index].position.copyFrom(position))
     app.render()
   }
-  function ready() {
+  function live() {
     if (!disposed && context?.isContextLost()) error('WebGL context lost')
-    return !unavailable && !!accepted && initialized && !disposed && !pending && canvas.parentNode === host &&
+    return initialized && !disposed && canvas.parentNode === host
+  }
+  function ready() {
+    return live() && !!accepted && !unavailable &&
       size.x > 0 && size.y > 0 && size.x === host.clientWidth && size.y === host.clientHeight &&
       app.renderer.resolution === devicePixelRatio
   }
   function accept(next: readonly Item[], target: readonly Target[], nextLabels: readonly PinLabel[]) {
-    if (!ready()) throw new Error('Renderer not ready')
+    // Only an unchanged accepted scene may recover at the new DPR without labels.
+    const recovering = canHidePins && next === items && target === selection && !nextLabels.length
+    function eligible() {
+      return recovering ? live() && canHidePins && !!accepted && host.clientWidth > 0 && host.clientHeight > 0 : ready()
+    }
+    if (!eligible()) throw new Error('Renderer not ready')
+    const previous = accepted
     const view = camera
-    // Preparation errors propagate before modifying the live stage.
-    const frame = prepare(next, view, size, target, nextLabels)
+    const viewport = xy(host.clientWidth, host.clientHeight)
+    const dpr = devicePixelRatio
+    const frame = prepare(next, view, viewport, target, nextLabels)
     const pins = preparePins(frame, nextLabels)
-    if (!ready() || view !== camera) {
+    if (!eligible() || previous !== accepted || dpr !== devicePixelRatio ||
+        viewport.x !== host.clientWidth || viewport.y !== host.clientHeight) {
       pins.release()
       throw new Error('Viewport changed')
     }
-    try {
-      paint(frame, pins.container)
-      if (!ready() || camera !== view) {
-        error('Renderer changed during draw')
-        return false
-      }
-      cancelGesture()
-      accepted = frame
-      labels = nextLabels
-      items = next
-      boxes = frame.boxes
-      selection = target
-      return true
-    } catch (reason) {
-      error(reason)
-      return false
-    } finally { pins.release() }
+    if (!present(frame, pins, view, viewport, limited)) return false
+    labels = nextLabels
+    items = next
+    boxes = frame.boxes
+    selection = target
+    // Publish recovery status and the checkbox in one editor snapshot.
+    return recovering ? viewStatus() : true
   }
   function local(e: MouseEvent) {
     const rect = canvas.getBoundingClientRect()
@@ -241,10 +270,8 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
       e.preventDefault()
       cancelGesture()
       const p = local(e)
-      camera = zoom(camera, p, e.deltaY, e.deltaMode, size.y)
       pointer = p
-      limited = false
-      draw()
+      draw(zoom(camera, p, e.deltaY, e.deltaMode, size.y))
     })
     listen('mousedown', e => {
       if (e.button !== 0) cancelGesture()
@@ -310,9 +337,9 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
       pointer = p.x >= 0 && p.y >= 0 && p.x < size.x && p.y < size.y ? p : undefined
       if (drag?.id === e.pointerId) {
         if (!(e.buttons & 4)) { release(); return }
-        camera = pan(camera, p.x - drag.p.x, p.y - drag.p.y)
+        const candidate = pan(camera, p.x - drag.p.x, p.y - drag.p.y)
         drag.p = p
-        draw()
+        draw(candidate)
       } else if (app.renderer.resolution !== devicePixelRatio) {
         // Some environments change DPR without a resize or media-query event.
         draw()
@@ -342,7 +369,7 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
     }), { signal })
     window.addEventListener('scroll', guarded(signal, error, checkLayout), { signal, capture: true })
     window.addEventListener('blur', guarded(signal, error, release), { signal })
-    window.addEventListener('resize', draw, { signal })
+    window.addEventListener('resize', () => draw(), { signal })
     function watchResolution() {
       matchMedia('(resolution: ' + devicePixelRatio + 'dppx)').addEventListener('change', guarded(signal, error, () => {
         draw()
@@ -350,10 +377,10 @@ export function mount(host: HTMLElement, items: readonly Item[], status: (v: Sta
       }), { once: true, signal })
     }
     watchResolution()
-    observer = new ResizeObserver(draw)
+    observer = new ResizeObserver(() => draw())
     observer.observe(host)
     draw()
   }
   queueMicrotask(() => { if (!disposed) void init().catch(error) })
-  return { dispose, ready, accept, fit() { cancelGesture(); pending = true; draw() } }
+  return { dispose, ready, accept, fit() { draw('fit') } }
 }

@@ -32,7 +32,8 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
         const sample = samples.find(s => s === e.target.value)
         if (sample) editor.change(sample, () => window.confirm('Discard unsaved changes?'))
       }}>{samples.map(s => <option key={s}>{s}</option>)}</select>
-      <label><input type="checkbox" checked={showPins} disabled={!status || !!status.unavailable || !!fatal}
+      <label><input type="checkbox" checked={showPins}
+        disabled={!status || !!fatal || (!!status.unavailable && !(showPins && status.canHidePins))}
         onChange={event => editor.setShowPins(event.target.checked)} /> Show Pin Numbers</label>
       <button disabled={!!(scene.error || fatal)} onClick={() => editor.fit()}>⛶ Zoom Fit</button>
     </header>

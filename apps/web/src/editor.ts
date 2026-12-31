@@ -15,7 +15,7 @@ type Edit =
 
 interface View {
   ready(): boolean
-  accept(items: readonly Item[], selection: Selection, labels: readonly PinLabel[]): boolean
+  accept(items: readonly Item[], selection: Selection, labels: readonly PinLabel[]): boolean | Status
   fit(): void
   dispose(): void
 }
@@ -173,7 +173,8 @@ export function createEditor(sample: Sample) {
     connect, disconnect, dispatch,
     setShowPins(showPins: boolean) {
       const { scene, selection } = state
-      if (busy || showPins === state.showPins || !scene.collection || !view?.ready()) return
+      if (busy || state.fatal || showPins === state.showPins || !scene.collection || !view) return
+      if (!view.ready() && (showPins || !state.status?.canHidePins)) return
       const token = epoch
       busy = true
       try {
@@ -182,7 +183,10 @@ export function createEditor(sample: Sample) {
         const accepted = view.accept(next.items, selection, next.labels)
         if (epoch !== token) return
         if (!accepted) fatal('Renderer failed to draw')
-        else publish({ ...state, scene: next, showPins, pinError: undefined }, rejectionOwner)
+        else {
+          const status = accepted === true ? state.status : accepted
+          publish({ ...state, scene: next, showPins, status, pinError: undefined }, rejectionOwner)
+        }
       } catch (reason) {
         if (epoch === token) publish({ ...state, pinError: String(reason) }, rejectionOwner)
       } finally {
