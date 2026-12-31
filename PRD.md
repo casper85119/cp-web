@@ -1,6 +1,6 @@
 # CP Web — Product Requirements Document (PRD)
 
-- 文件版本：0.19.0
+- 文件版本：0.20.0
 - 更新日期：2026-12-31
 - 狀態：Draft / 初步需求輪廓（已納入 Demo_1 介面參考與 Object Model 確認規格）
 - 建立日期：2026-12-24
@@ -8,6 +8,10 @@
 - 專案資料夾／Repository 名稱：`cp-web`
 - 參考資料：`Demo_1.webp`（FPK Component Printer 介面截圖）、[Object Model 規格](OBJECT_MODEL_SPEC.md)
 - 備註：本文件整理目前已知需求及 Demo_1 可直接觀察到的介面資訊。無法由單張截圖確定的行為以 TBD 標記，不視為已確認規格。
+
+## 畫布篩選面板（TASK-013C）
+
+依 [Frozen Spec](docs/tasks/TASK-013C.md) FLT-D01，畫布右下角的 Filter 預設收合，僅提供 Show Pin Numbers。游標移入展開，移出且焦點離開後收合。鍵盤可用 Enter 或空白鍵展開、Tab 移至選項、Escape 收合。觸控可點圖示切換或點外部收合。成功切換樣本會收合面板，保留已接受的腳號設定。
 
 ## 清單快速控制（TASK-013B）
 
@@ -17,7 +21,7 @@
 
 ## 畫布腳號（TASK-013A）
 
-依 [Frozen Spec](docs/tasks/TASK-013A.md) PIN-D01～08，工具列 Show Pin Numbers 預設開啟，切換樣本保留，重載後重設。開關只改檢視。欄位失焦仍依 Property Editor 規則提交。
+依 [Frozen Spec](docs/tasks/TASK-013A.md) PIN-D01～08，篩選面板中的 Show Pin Numbers 預設開啟，切換樣本保留，重載後重設。開關只改檢視。欄位失焦仍依 Property Editor 規則提交。
 
 可見 Lead 在自身世界包圍盒中心顯示正式腳號。Land 只要任一層有效可見，即在主層世界包圍盒中心顯示一次，即使主層隱藏。鎖定不影響顯示。空字串略過，完整文字與 Decimal 中心都相同才合併，保留最後繪製者。
 
@@ -745,3 +749,4 @@ cp-web/
 | 0.17.0 | 2026-12-30 | TASK-013 單選屬性編輯。 |
 | 0.18.0 | 2026-12-31 | TASK-013A 畫布腳號及檢視開關。 |
 | 0.19.0 | 2026-12-31 | TASK-013B 將顯示與鎖定操作移至物件清單。 |
+| 0.20.0 | 2026-12-31 | TASK-013C 將腳號開關移至畫布篩選面板。 |

@@ -1,3 +1,4 @@
+import { FilterPanel } from './FilterPanel.tsx'
 import { same, summary } from './selection.ts'
 import { useState, useRef, useEffect, useSyncExternalStore } from 'react'
 import { createEditor, toggleFlag } from './editor.ts'
@@ -33,9 +34,6 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
         const sample = samples.find(s => s === e.target.value)
         if (sample) editor.change(sample, () => window.confirm('Discard unsaved changes?'))
       }}>{samples.map(s => <option key={s}>{s}</option>)}</select>
-      <label><input type="checkbox" checked={showPins}
-        disabled={!status || !!fatal || (!!status.unavailable && !(showPins && status.canHidePins))}
-        onChange={event => editor.setShowPins(event.target.checked)} /> Show Pin Numbers</label>
       <button disabled={!!(scene.error || fatal)} onClick={() => editor.fit()}>⛶ Zoom Fit</button>
     </header>
     <aside><h2>Object List <small>{scene.collection?.objects.length ?? 0}</small></h2>
@@ -67,6 +65,9 @@ export function Viewer({ editor }: { editor: ReturnType<typeof createEditor> }) 
       if (e.button === 0 && e.pointerType === 'mouse') editor.finishDraft()
     }} />
       {failure ? <p role="alert">{failure}</p> : !status ? <p>Loading WebGL…</p> : status.limited ? <p>Scale limit · partial fit</p> : null}
+      <FilterPanel key={fatal ? "fatal" : generation} checked={showPins}
+        disabled={!status || !!fatal || (!!status.unavailable && !(showPins && status.canHidePins))}
+        onChange={editor.setShowPins} />
     </main>
     <aside><h2>Property Editor {details && <small>Read only</small>}</h2>
       {selected.length === 1 ?
