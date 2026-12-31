@@ -9,7 +9,7 @@ import tempfile
 import time
 import urllib.request
 
-from provenance import (ROOT, SITE, api, candidate, current, identity, listing,
+from provenance import (RID, ROOT, SITE, PendingCI, api, candidate, current, identity, listing,
                         target, trusted)
 from site_files import MANIFEST, digest, prefix, require
 from snapshot import (CONTEXT, assemble, baseline, confirmed, encode, fetch,
@@ -44,6 +44,8 @@ def reconcile(main, prs, previous, closed):
             if files is not None:
                 sites[n] = info, files
             accepted.append(n)
+        except PendingCI as wait:
+            print(f'Target {n} pending: {wait}')
         except ERRORS as error:
             print(f'::warning::Target {n} unavailable ({type(error).__name__}). Check CI and rerun all jobs.')
             failed.append(n)
@@ -157,6 +159,11 @@ def prepare():
     closed = closed | pending_cleanup(tip, last, previous, prs)
     sites, closed, accepted, failed = reconcile(main, prs, previous, closed)
     fingerprint = watch(main, prs)
+    if '0' not in sites:
+        require(not last and not failed, 'no verified production and target failure')
+        check_refs(fingerprint, {}, [], closed)
+        output(deploy='wait', accepted='[]', failed='[]', refs=fingerprint)
+        return
     unchanged = sites == previous and last and set(load(last)[0]['closed']) == closed
     parent = load(last)[0]['previous'] if unchanged else last
     files = assemble(sites, closed, parent)
@@ -190,8 +197,14 @@ def http_check(manifest):
 
 def report():
     try:
+        if os.environ.get('DEPLOY') == 'wait':
+            require(os.environ['RESULT'] == 'skipped' and not os.environ['SNAPSHOT']
+                    and os.environ['ACCEPTED'] == os.environ['FAILED'] == '[]')
+            check_refs(os.environ['REFS'], {}, [], [])
+            return
         require(os.environ['RESULT'] == 'success' or
-                (os.environ['DEPLOY'] == 'no' and confirmed(os.environ['SNAPSHOT'])),
+                (os.environ['RESULT'] == 'skipped' and os.environ['DEPLOY'] == 'no'
+                 and confirmed(os.environ['SNAPSHOT'])),
                 'deployment failed or uncertain')
         sha, manifest, sites, accepted = guard()
         for delay in (0, 5, 15, 30):
@@ -252,14 +265,32 @@ def run():
     elif sys.argv[1] == 'guard':
         guard()
         rid = os.environ['GITHUB_RUN_ID']
+        # The run may describe a PR head. Only the pinned main checkout executes.
+        checkout = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+        require(checkout == os.environ['GITHUB_SHA'], 'unexpected publisher checkout')
+        run = api(f'actions/runs/{rid}')
+        event = os.environ['GITHUB_EVENT_NAME']
+        head = run['head_sha']
+        require(run['id'] == int(rid) and run['run_attempt'] == int(os.environ['GITHUB_RUN_ATTEMPT'])
+                and run['workflow_id'] == 466461493 and run['path'] == '.github/workflows/deploy.yml'
+                and run['repository']['id'] == int(os.environ['GITHUB_REPOSITORY_ID']) == RID
+                and run['event'] == event and re.fullmatch('[a-f0-9]{40}', head),
+                'invalid publisher run')
+        head_repo = run['head_repository']['id']
+        if event == 'pull_request_target':
+            require(type(head_repo) is int and head_repo > 0)
+        else:
+            require(event in ('workflow_run', 'schedule', 'workflow_dispatch')
+                    and head_repo == RID and head == os.environ['GITHUB_SHA'])
         name = f"pages-{rid}-{os.environ['GITHUB_RUN_ATTEMPT']}"
         result = api(f'actions/runs/{rid}/artifacts?name={name}')
         artifact, = result['artifacts']
         require(result['total_count'] == 1 and artifact['name'] == name
-                and str(artifact['id']) == os.environ['ARTIFACT'] and not artifact['expired']
+                and str(artifact['id']) == os.environ['ARTIFACT'] and artifact['expired'] is False
                 and artifact['workflow_run']['id'] == int(rid)
-                and artifact['workflow_run']['head_sha'] == os.environ['GITHUB_SHA']
-                and artifact['workflow_run']['repository_id'] == 1509586505
+                and artifact['workflow_run']['head_sha'] == head
+                and artifact['workflow_run']['head_repository_id'] == head_repo
+                and artifact['workflow_run']['repository_id'] == RID
                 and re.fullmatch('sha256:[a-f0-9]{64}', artifact['digest']))
         print('Pages artifact', artifact['id'], artifact['digest'], os.environ['SNAPSHOT'])
     elif sys.argv[1] == 'report':

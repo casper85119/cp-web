@@ -56,3 +56,10 @@ Variables 是各 Run 的設定快照。修改本身不保證觸發 Workflow，�
 2. **Stage B** 保持預設模式，核對 main SHA、CI、Production 自動發布、此 PR 清除、Manifest 與 HTTP 版本。確認舊 Run 已停止及上述信任條件成立。
 3. **Stage C** 依切換程序由 Owner 一次設定 `PAGES_AUTH_MODE=task-pattern`。保留 `PAGES_ACTIVATED=true` 及備援清單，清單不得含 TASK-013 分支。手動 Reconcile 只供核對。回復時依同一程序改回 `allowlist` 或移除模式，確認精確清單後從 main Reconcile 並核對版本及狀態。
 4. **Stage D** 使用正常 TASK-013 PR，確認未列入清單且未逐次改 Variables。記錄 CI 成功後自動發布的 Run、URL、HTTP SHA、Badge、PR Ready 與 Production 未變的證據。有正常修正才驗新版，否則註記未演練。人工驗收及獨立 Review 通過後由 Owner Merge，再查 main CI、Production 自動發布、清除、Manifest 與 HTTP 版本。失敗時調查或回復 Allowlist。Stage B 可完成本次交付，V3.2 須 Stage D 成功且 Owner 確認才結案。mock 測試不算真實整合。
+
+## Publisher 結果判讀（TASK-INFRA-004）
+
+- API 回傳完整且身分可驗證的歷史中，沒有符合目前版本的 CI，或最新符合的 CI 尚在合法等待狀態，該目標為 Pending。即使全部目標都在等待，必要步驟成功即可正常結束。綠色 Publisher 不代表 Preview Ready，也不授予合併資格。只有通過既有發布與 HTTP 回讀的合格目標才能取得 Ready。
+- main 等待時沿用已確認的 Production，可獨立清除 API 確認已關閉的 Preview。首次沒有已確認版本時跳過部署，不確認任何快照。驗證失敗的基準不可用來發布。
+- CI 完成但未成功、歷史不完整或有歧義、未知狀態、必要 Artifact 缺失或驗證錯誤，都會使本輪失敗。其他目標仍可獨立處理。部署前分別核對當次 Publisher Run 與 Artifact，以及可信 main 和 checkout。PR 關閉時 Run Head 可與 main 不同。refs、快照、部署及 HTTP 錯誤仍會阻擋確認。
+- 正常等待由 CI 完成事件或每六小時排程重新核對。真正失敗依「異常與復原」處理，後續成功不改寫先前失敗紀錄。通知政策不變。

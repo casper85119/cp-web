@@ -139,8 +139,8 @@ class Policy(unittest.TestCase):
     def test_no_fallback_to_old_ci(self, api):
         for conclusion in ['failure','cancelled',None]:
             api.return_value = dict(total_count=2, workflow_runs=[
-                self.run_data, dict(self.run_data, run_number=4, conclusion=conclusion)])
-            with self.assertRaises(ValueError):
+                self.run_data, dict(self.run_data, id=6, run_number=4, conclusion=conclusion)])
+            with self.assertRaisesRegex(ValueError, 'CI failed'):
                 ci.latest(self.ref)
 
     @patch('provenance.subprocess.check_output', return_value='blob')
@@ -190,7 +190,7 @@ class Policy(unittest.TestCase):
         api.return_value = dict(total_count=1, artifacts=[artifact])
         with patch('provenance.download', return_value=b'bad digest') as download:
             for obj, field, value in [(source, 'id', 6), (source, 'head_repository_id', 1),
-                                      (source, 'head_sha', MAIN), (artifact, 'size_in_bytes', LIMIT+1)]:
+                                      (source, 'head_sha', MAIN), (artifact, 'expired', True), (artifact, 'size_in_bytes', LIMIT+1)]:
                 with patch.dict(obj, {field: value}), self.assertRaises(ValueError):
                     ci.candidate(self.ref, None)
             download.assert_not_called()
@@ -253,17 +253,119 @@ class Policy(unittest.TestCase):
         http.assert_not_called()
         self.assertIn('failed',notify.call_args.args[-2])
 
+    @patch('provenance.api')
+    def test_ci_classification(self, api):
+        def history(*runs):
+            api.return_value = dict(total_count=len(runs), workflow_runs=list(runs))
+
+        old = pull()
+        old['base']['sha'] = MERGE
+        for runs in ([], [dict(self.run_data, pull_requests=[old])]):
+            history(*runs)
+            with self.assertRaises(ci.PendingCI):
+                ci.latest(self.ref)
+        for status in ('queued', 'in_progress', 'waiting', 'requested', 'pending'):
+            history(self.run_data, dict(self.run_data, id=6, run_number=4, status=status, conclusion=None))
+            with self.assertRaises(ci.PendingCI):
+                ci.latest(self.ref)
+        for change in (dict(id=6), dict(run_number=4), dict(run_attempt=0), dict(workflow_id=1),
+                       dict(repository=dict(id=1)), dict(head_sha=MAIN), dict(pull_requests=[]),
+                       dict(status='unknown', conclusion=None), dict(status='queued')):
+            history(dict(self.run_data, **change))
+            if change in (dict(id=6), dict(run_number=4)):
+                history(self.run_data, dict(self.run_data, **change))
+            with self.assertRaises(ValueError) as error:
+                ci.latest(self.ref)
+            self.assertNotIsInstance(error.exception, ci.PendingCI)
+        api.return_value = dict(total_count=1, workflow_runs=[])
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            ci.latest(self.ref)
+        api.side_effect = OSError()
+        with patch('builtins.print'):
+            self.assertEqual(pub.reconcile(MAIN, {'20': self.pr}, {}, set())[3], ['0', '20'])
+
+    @patch('publish.current', return_value=(MAIN, {}))
+    @patch('publish.fetch', return_value='')
+    @patch('publish.output')
+    @patch('publish.push')
     @patch('publish.guard')
+    @patch('provenance.api', return_value=dict(total_count=0, workflow_runs=[]))
+    def test_initial_wait(self, api, guard, push, output, fetch, current):
+        pub.prepare()
+        output.assert_called_once_with(deploy='wait', accepted='[]', failed='[]', refs=pub.watch(MAIN, {}))
+        with patch.dict(os.environ, RESULT='skipped', DEPLOY='wait', ACCEPTED='[]',
+                        FAILED='[]', SNAPSHOT='', REFS=pub.watch(MAIN, {})):
+            pub.report()
+        guard.assert_not_called()
+        push.assert_not_called()
+
+    @patch('publish.time.sleep')
+    @patch('publish.http_check')
+    @patch('publish.current', return_value=(MAIN, {'20': pull()}))
+    @patch('publish.current_unpinned', return_value=(MAIN, {'20': pull()}))
+    @patch('publish.fetch', return_value='')
+    @patch('publish.confirmed', return_value=True)
+    @patch('publish.guard')
+    @patch('publish.comment')
+    def test_mixed_report(self, comment, guard, confirmed, fetch, unpinned, current, http, sleep):
+        prs = {'20': self.pr}
+        previous = {'0': site('0', MAIN), '20': site('20')}
+        with patch.dict(os.environ, RESULT='skipped', DEPLOY='no', SNAPSHOT=HEAD,
+                        REFS=pub.watch(MAIN, prs), FAILED='[]'):
+            for main in (ci.PendingCI(), (previous['0'][0], None)):
+                with patch('publish.candidate', side_effect=[main, ci.PendingCI()]):
+                    sites, closed, accepted, failed = pub.reconcile(MAIN, prs, previous, set())
+                self.assertEqual((accepted, failed), (['0'] if isinstance(main, tuple) else [], []))
+                guard.return_value = HEAD, dict(closed=[]), sites, accepted
+                pub.report()
+                self.assertIn('Stale', comment.call_args.args[3])
+            with patch.dict(os.environ, FAILED='["20"]'), self.assertRaisesRegex(ValueError, 'unavailable'):
+                pub.report()
+            http.side_effect = ValueError('HTTP mismatch')
+            with self.assertRaisesRegex(ValueError, 'HTTP mismatch'):
+                pub.report()
+            self.assertIn('Deployment failed', comment.call_args.args[3])
+            confirmed.return_value = False
+            with self.assertRaisesRegex(ValueError, 'deployment failed'):
+                pub.report()
+
+    @patch('publish.subprocess.check_output', return_value=MAIN)
+    @patch('publish.current', return_value=(MAIN, {}))
+    @patch('publish.fetch', return_value=HEAD)
+    @patch('publish.load', return_value=({'sites': {}, 'closed': []}, {}))
     @patch('publish.api')
-    def test_pages_artifact(self, api, guard):
-        artifact = dict(name='pages-10-1',id=123,expired=False,digest=digest(b'tar'),
-                        workflow_run=dict(id=10,head_sha=MAIN,repository_id=ci.RID))
-        api.return_value = dict(total_count=1,artifacts=[artifact])
-        with patch.dict(os.environ,GITHUB_RUN_ATTEMPT='1',ARTIFACT='123',GITHUB_SHA=MAIN,SNAPSHOT=HEAD), \
-                patch('sys.argv',['publish.py','guard']), patch('builtins.print'):
+    def test_pages_artifact(self, api, load, fetch, current, git):
+        run = dict(id=10, run_attempt=1, workflow_id=466461493, path='.github/workflows/deploy.yml',
+                   event='pull_request_target', head_sha=HEAD, repository=dict(id=ci.RID),
+                   head_repository=dict(id=ci.RID))
+        source = dict(id=10, head_sha=HEAD, repository_id=ci.RID, head_repository_id=ci.RID)
+        artifact = dict(name='pages-10-1', id=123, expired=False, digest=digest(b'tar'), workflow_run=source)
+        result = dict(total_count=1, artifacts=[artifact])
+        api.side_effect = {'actions/runs/10': run, 'actions/runs/10/artifacts?name=pages-10-1': result}.__getitem__
+        with patch.dict(os.environ, GITHUB_RUN_ATTEMPT='1', ARTIFACT='123', GITHUB_SHA=MAIN,
+                        GITHUB_REPOSITORY_ID=str(ci.RID), GITHUB_EVENT_NAME='pull_request_target',
+                        SNAPSHOT=HEAD, REFS=pub.watch(MAIN, {}), ACCEPTED='[]'), \
+                patch('sys.argv', ['publish.py', 'guard']), patch('builtins.print'):
             pub.run()
-            for field,value in [('id',124), ('expired',True), ('name','pages-10-2')]:
-                with patch.dict(artifact,{field:value}), self.assertRaises(ValueError):
+            for obj, changes in [
+                    (run, dict(id=11, run_attempt=2, workflow_id=1, event='schedule', head_sha=MAIN,
+                               repository=dict(id=1), head_repository=dict(id=1), path='other')),
+                    (source, dict(id=11, head_sha=MAIN, repository_id=1, head_repository_id=1)),
+                    (artifact, dict(id=124, expired=True, name='pages-10-2', digest='bad')),
+                    (result, dict(total_count=2)),
+                    (os.environ, dict(SNAPSHOT=MAIN, REFS='changed', GITHUB_SHA=HEAD))]:
+                for field, value in changes.items():
+                    with self.subTest(field=field), patch.dict(obj, {field: value}), self.assertRaises(ValueError):
+                        pub.run()
+            git.return_value = HEAD
+            with self.assertRaises(ValueError):
+                pub.run()
+            git.return_value = MAIN
+            for event in ('schedule', 'workflow_dispatch', 'workflow_run'):
+                os.environ['GITHUB_EVENT_NAME'] = run['event'] = event
+                with self.assertRaises(ValueError):
+                    pub.run()
+                with patch.dict(run, head_sha=MAIN), patch.dict(source, head_sha=MAIN):
                     pub.run()
 
     @patch('publish.prepare',side_effect=[subprocess.CalledProcessError(1,'git'),None])

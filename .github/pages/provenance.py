@@ -80,14 +80,42 @@ def matches(run, ref):
             and pr['head']['repo']['id'] == pr['base']['repo']['id'] == RID)
 
 
+class PendingCI(ValueError):
+    """Normal wait only during candidate selection, never during a guard."""
+
+
 def latest(ref):
     query = urlencode(dict(branch=ref['branch'], head_sha=ref['head'], per_page=100))
     result = api(f'actions/workflows/{CI}/runs?{query}')
-    require(result['total_count'] <= 100, 'ambiguous CI history')
-    runs = [run for run in result['workflow_runs'] if matches(run, ref)]
-    require(runs, 'no matching CI')
+    history = result['workflow_runs']
+    require(isinstance(history, list) and type(result['total_count']) is int
+            and result['total_count'] == len(history) <= 100, 'incomplete CI history')
+    runs = []
+    for run in history:
+        require(all(type(run[k]) is int and run[k] > 0 for k in ('id', 'run_number', 'run_attempt'))
+                and run['workflow_id'] == CI and run['path'] == PATH
+                and run['repository']['id'] == RID and run['head_repository']['id'] == RID
+                and run['head_branch'] == ref['branch'] and run['head_sha'] == ref['head']
+                and isinstance(run['pull_requests'], list), 'invalid CI identity')
+        if run['event'] == 'pull_request':
+            require(len(run['pull_requests']) == 1, 'ambiguous PR identity')
+            pr = run['pull_requests'][0]
+            require(type(pr['number']) is int and pr['number'] > 0
+                    and pr['head']['sha'] == ref['head'] and pr['base']['ref'] == 'main'
+                    and re.fullmatch('[a-f0-9]{40}', pr['base']['sha'])
+                    and pr['head']['repo']['id'] == pr['base']['repo']['id'] == RID)
+        else:
+            require(run['event'] in ('push', 'workflow_dispatch') and not run['pull_requests'])
+        if matches(run, ref):
+            runs.append(run)
+    require(all(len({r[k] for r in history}) == len(history) for k in ('id', 'run_number')),
+            'ambiguous CI history')
+    if not runs:
+        raise PendingCI('no matching CI')
     run = max(runs, key=lambda r: r['run_number'])
-    require(run['status'] == 'completed' and run['conclusion'] == 'success', 'CI pending or failed')
+    if run['status'] in ('queued', 'in_progress', 'waiting', 'requested', 'pending') and run['conclusion'] is None:
+        raise PendingCI('CI not completed')
+    require(run['status'] == 'completed' and run['conclusion'] == 'success', 'CI failed or invalid')
     return run
 
 
@@ -129,7 +157,7 @@ def candidate(ref, previous):
     require(result['total_count'] == 1, 'missing or ambiguous artifact, rerun all CI jobs')
     artifact, = result['artifacts']
     source = artifact['workflow_run']
-    require(not artifact['expired'] and artifact['name'] == name and source['id'] == rid
+    require(artifact['expired'] is False and artifact['name'] == name and source['id'] == rid
             and source['repository_id'] == source['head_repository_id'] == RID
             and source['head_sha'] == ref['head'] and 0 < artifact['size_in_bytes'] <= LIMIT)
     aid = int(artifact['id'])

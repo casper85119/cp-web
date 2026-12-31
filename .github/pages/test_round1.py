@@ -43,11 +43,12 @@ class Lifecycle(unittest.TestCase):
         desired = self.stage({'0': old['0']}, {'2'}, live, live)
         self.assertEqual(snapshot.baseline(desired), (old, {'3'}, live))
         previous, closed, last = snapshot.baseline(desired)
-        with patch('provenance.api', return_value=dict(total_count=0, workflow_runs=[])):
-            sites, closed, _, failed = pub.reconcile(MAIN, {'2': pull(2)}, previous, closed)
-        self.assertIn('2', failed)
-        self.assertEqual(sites, old)
-        self.assertEqual(closed, {'3'})
+        for count, failures in [(1, ['0', '2']), (0, [])]:
+            with patch('provenance.api', return_value=dict(total_count=count, workflow_runs=[])):
+                sites, closed, accepted, failed = pub.reconcile(MAIN, {'2': pull(2)}, previous, closed)
+            self.assertEqual((accepted, failed), ([], failures))
+            self.assertEqual(sites, old)
+            self.assertEqual(closed, {'3'})
         retry = self.stage(sites, closed, desired, last)
         self.live.add(retry)
         self.assertEqual(snapshot.baseline(retry), (old, {'3'}, retry))
@@ -84,7 +85,8 @@ class Lifecycle(unittest.TestCase):
         self.live.add(live)
         with patch('publish.api', return_value=dict(pull(2), state='closed')), \
                 patch('provenance.api', return_value=dict(total_count=0, workflow_runs=[])):
-            sites, closed, _, _ = pub.reconcile(MAIN, {}, old, set())
+            sites, closed, accepted, failed = pub.reconcile(HEAD, {}, old, set())
+        self.assertEqual((sites, closed, accepted, failed), ({'0': old['0']}, {'2'}, [], []))
         desired = self.stage(sites, closed, live, live)
         self.assertNotIn('2', sites)
         with patch('publish.fetch', return_value=desired), \
