@@ -35,7 +35,7 @@ D09-4 舊 Object Type 前綴已被取代；D09-5、13、15 的獨立 Layer Name 
 
 ## 5. Pin Number（OBJ-D09-7～10、18～20）
 
-不存在 Pin Name 欄位或別名。Lead、Land 各持有可編輯 pinNumber；Outline、Board 無此欄位。Land 的正式值屬整個 Land，不屬 Primary Layer，也不限制編輯入口（舊 D09-7D 已取代）。預設空字串；除允許空字串外沿用 Name 字串規則。A/1、A 1、Unicode 現階段合法；未來可集中增加特殊字元限制，不提前建立策略框架；收緊時需評估舊資料遷移。完全字串比對，A1/a1、01/1 不同；非空值在 Lead 內及 Land 內各自唯一，跨類可相同；空字串排除唯一性。修改重複值拒絕並保留原資料。Name 與 Pin Number 獨立，不自動同步；Layer 變更不影響 Pin Number。
+不存在 Pin Name 欄位或別名。Lead、Land 各持有可編輯 pinNumber；Outline、Board 無此欄位。Land 的正式值屬整個 Land，不屬 Primary Layer，也不限制編輯入口（舊 D09-7D 已取代）。依 [TASK-013D](docs/tasks/TASK-013D.md) PNV-D01 取代原允許 Unicode 與內部空白的腳號條款。只接受原始字串，Factory 省略或自有 undefined 時預設空字串。空字串合法，其餘每個碼元須在 U+0021～U+007E，禁止所有空白，不轉換或截斷，無產品長度上限。完全字串比對，A1/a1、01/1 不同；非空值在 Lead 內及 Land 內各自唯一，跨類可相同；空字串排除唯一性。修改重複值拒絕並保留原資料。Name 與 Pin Number 獨立，不自動同步；Layer 變更不影響 Pin Number。
 
 ## 6. Visible / Locked（OBJ-D10-1～5、D11-1～3）
 
@@ -120,7 +120,7 @@ TBD-01 A、TBD-02 A 均在 PR #12 建立前由人工確認。第一輪獨立審�
 |---|---|
 | ID | 合法小寫、大寫、混合大小寫 v4 正規化；v1/v7、Nil、非法 variant、缺連字號、空白、大括號、URN、null/undefined/number 拒絕；兩 branded ID 靜態不可互換 |
 | Name | Rectangle_1、001、Unicode、標點、內部空白合法；空、純空白、前後空白、控制字元拒絕；無名稱選 1，1/2/4 選 3，刪 2 可重用；Rectangle_01、rectangle_1 不占 1；重名集合仍正常；四種前綴；非法 kind 拒絕 |
-| Pin | 空、A1、EP、001、A/1、A 1、Unicode 合法；純空白、前後空白、控制字元、number 拒絕；A1/a1、01/1 不重複；多空值合法；相同非空值拒絕 |
+| Pin | 空字串、94 個可列印非空白 ASCII 字元及其組合合法；任意空白、控制字元、DEL、非 ASCII、孤立代理碼及非原始字串拒絕；A1/a1、01/1 不重複；多空值合法；相同非空值拒絕 |
 | Factory | 省略或 undefined 的預設值；false/true 保留；字串、數字、null 布林拒絕；缺 ID/Name 拒絕；回傳 frozen；非法 ID 不因 brand 斷言通過 |
 | Update | 合法改名新實例、原值不變；合法 No-op 原實例；鎖定改名及相同名拒絕；鎖定 Visible 修改、解鎖允許；非法輸入拒絕且原資料不變 |
 | Round 1 | Factory 與三種修改結果均凍結且只有四個可列舉自有資料欄位。逐欄隱藏時，三種操作各測 No-op 與修改，共 24 組均須拋 TypeError 並保留原描述符。合法外部來源仍可更新，末端其他前綴非法名稱仍須拒絕。 |

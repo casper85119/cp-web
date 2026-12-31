@@ -154,7 +154,7 @@ Land 內可自由排序，不改變主層身分，也不表示 PCB 疊構。父�
 - TASK-009F 允許空集合及刪除最後一項。依 ID 查詢、在末尾新增、原位更新或移除物件，保留其他物件的相對順序。鎖定物件可新增，必須先解鎖才能刪除。隱藏不改變刪除權限。名稱可重複，隱藏與鎖定均不豁免 ID 或腳號唯一性。衝突時保留原集合。
 - 引用只在指定集合內查找。刪除後新集合找不到原目標，舊集合仍可查詢。重建須使用新 ID，歷史 ID 重用防護與正式交易延後。詳見 [Object Model §19](OBJECT_MODEL_SPEC.md#19-task-009f-object-collection)。
 - Object Name 只供顯示，允許重名。預設以 Shape Type 加底線和同 Object Type 內最小可用正整數命名，Land 取主層 Shape Type。
-- Lead 與 Land 的 Pin Number 預設空字串，可修改，同類非空值唯一，跨類可相同。沒有 Pin Name，Pin Number 與 Object Name 各自獨立。字串驗證見 [Object Model §4～5](OBJECT_MODEL_SPEC.md)。
+- Lead 與 Land 的 Pin Number 預設空字串，可修改，同類非空值唯一，跨類可相同。[TASK-013D](docs/tasks/TASK-013D.md) PNV-D01～02 取代腳號原允許 Unicode 和內部空白的規則。非空腳號只接受英文字母、數字及 ASCII 標點，禁止所有空白。輸入時不過濾，提交失敗顯示錯誤並保留草稿供修正，正式值不變。Object Name 仍允許 Unicode 和內部空白。沒有 Pin Name，Pin Number 與 Object Name 各自獨立。字串驗證見 [Object Model §4～5](OBJECT_MODEL_SPEC.md)。
 - Shape 由 Line／Arc 等基本幾何元素構成。四種基本圖形的 Position 均採局部包圍盒中心，改尺寸須同步維持參數、幾何與定位一致（GEO-002～004）。
 - Object 必須具備可識別的類型及名稱。
 - Object 的幾何資料應與畫布 Renderer 分離。

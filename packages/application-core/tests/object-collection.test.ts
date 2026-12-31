@@ -336,3 +336,32 @@ test('F28 parent rotation and primary left compensation', () => {
   expect(getLand(resized).transform.position.x.toString()).toBe('11')
   expect(center(resized).x.toString()).toBe('11.5')
 })
+
+test('PNV AC01–05 pin validation precedes locks and preserves collection identity on rejection', () => {
+  const pad = { ...common(3), layers: [primary] }
+  for (const input of [{}, { pinNumber: undefined }]) {
+    expect(a.createLead({ ...standard(2), ...input }).pinNumber).toBe('')
+    expect(a.createLand({ ...pad, ...input }).pinNumber).toBe('')
+  }
+  const ascii = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).join('')
+  const pin = lead(2, ascii)
+  const stack = land(3, ascii)
+  expect(pin.pinNumber).toBe(ascii)
+  expect(stack.pinNumber).toBe(ascii)
+  expect(a.setLeadPinNumber(pin, ascii)).toBe(pin)
+  expect(a.setLandPinNumber(stack, ascii)).toBe(stack)
+  const lockedPin = a.setObjectLocked(pin, true)
+  const lockedStack = a.setObjectLocked(stack, true)
+  expect(() => a.setLeadPinNumber(lockedPin, ascii)).toThrow(RangeError)
+  expect(() => a.setLandPinNumber(lockedStack, ascii)).toThrow(RangeError)
+  for (const pinNumber of ['A 1', 'Ω', '1\n']) {
+    expect(() => lead(2, pinNumber)).toThrow(TypeError)
+    expect(() => land(3, pinNumber)).toThrow(TypeError)
+    expect(() => a.setLeadPinNumber(lockedPin, pinNumber)).toThrow(TypeError)
+    expect(() => a.setLandPinNumber(lockedStack, pinNumber)).toThrow(TypeError)
+    expect(() => update(all, id(2), { kind: 'setLeadPinNumber', pinNumber })).toThrow(TypeError)
+    expect(() => edit({ kind: 'setLandPinNumber', pinNumber })).toThrow(TypeError)
+    expect(find(all, id(2))).toBe(mixed[1])
+    expect(find(all, id(3))).toBe(base)
+  }
+})

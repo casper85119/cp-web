@@ -47,11 +47,13 @@ for (const make of [createObjectId, createPadstackLayerId]) {
   })
 }
 
-test('AC04,06 names and pins preserve case, punctuation, whitespace and Unicode', () => {
+test('AC04,06 names preserve case, punctuation, whitespace and Unicode', () => {
   for (const value of ['Rectangle_1', 'rectangle_1', '001', 'Body Rectangle', '接腳 1', 'Lead-A/1',
     'A1', 'a1', '01', '1', 'EP', 'A/1', 'A 1', '接腳1', 'e\u0301', 'x'.repeat(10000)]) {
     expect(validateObjectName(value)).toBeUndefined()
-    expect(validatePinNumber(value)).toBeUndefined()
+    if (value.includes(' ') || ['接腳1', 'e\u0301'].includes(value)) {
+      expect(() => validatePinNumber(value)).toThrow(TypeError)
+    } else expect(validatePinNumber(value)).toBeUndefined()
     expect(create({ id, name: value }).name).toBe(value)
   }
   expect(() => validateObjectName('')).toThrow(TypeError)
@@ -235,7 +237,7 @@ test('AC12–13,15–16 ID uniqueness in independent namespaces after normalizat
 })
 
 test('AC14–16 pin uniqueness per group after complete validation', () => {
-  const group = Object.freeze(['', '', 'A1', 'a1', '01', '1', 'é', 'e\u0301'])
+  const group = Object.freeze(['', '', 'A1', 'a1', '01', '1', 'E+', 'e+'])
   validateUniquePinNumbers([])
   validateUniquePinNumbers(group)
   validateUniquePinNumbers(['A1'])
@@ -243,4 +245,19 @@ test('AC14–16 pin uniqueness per group after complete validation', () => {
   expect(() => validateUniquePinNumbers([' A'])).toThrow(TypeError)
   expect(() => validateUniquePinNumbers(['A1', 'A1', ' '])).toThrow(TypeError)
   expect(() => validateUniquePinNumbers('A1' as unknown as string[])).toThrow(TypeError)
+})
+
+test('PNV AC01–03 printable ASCII only, including both endpoints and trailing checks', () => {
+  const chars = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i))
+  for (const value of [...chars, chars.join(''), 'A01', '001', 'GND_1', 'VCC+', 'A/1']) {
+    expect(validatePinNumber(value)).toBeUndefined()
+  }
+  for (const invalid of [' ', '\t', '\r', '\n', '\0', '\x7f', '\xa0', '中', 'Ａ', 'Ω', 'é',
+    '\u0301', '😀', '\ud800', '\udfff']) {
+    for (const value of [invalid, invalid + '1', 'A' + invalid, 'A' + invalid + '1']) {
+      expect(() => validatePinNumber(value)).toThrow(TypeError)
+    }
+    expect(() => validateUniquePinNumbers([invalid])).toThrow(TypeError)
+  }
+  expect(() => validatePinNumber(Object('A'))).toThrow(TypeError)
 })
