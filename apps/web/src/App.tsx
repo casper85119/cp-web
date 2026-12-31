@@ -109,10 +109,14 @@ function FlagButton({ row, flag, disabled, toggle }: {
         <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
         <circle cx="12" cy="12" r="3" />
         {!effective && <path d="M3 3L21 21" />}
-      </> : <>
-        <rect x="5" y="10" width="14" height="11" rx="2" />
-        <path d={effective ? 'M8 10V7a4 4 0 0 1 8 0v3' : 'M8 10V7a4 4 0 0 1 8 0'} />
-      </>}
+      </> : effective ? <g className="locked">
+        <path d="M7 11V7a5 5 0 0 1 10 0v4" strokeWidth="2.5" />
+        <rect x="3" y="9" width="18" height="13" rx="2" fill="currentColor" stroke="none" />
+        <path d="M12 14v3" stroke="#152335" strokeWidth="3" />
+      </g> : <g className="unlocked">
+        <path d="M13 11V6a4.5 4.5 0 0 1 9 0v1" />
+        <rect x="2" y="11" width="14" height="10" rx="2" />
+      </g>}
     </svg>
     {inherited && <small aria-hidden="true">↑{checked ? 'on' : 'off'}</small>}
   </button>

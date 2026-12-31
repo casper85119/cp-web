@@ -38,7 +38,12 @@ with sync_playwright() as pw:
     assert 'Parent hidden · Own true · Effective false' in child.get_attribute('aria-description')
     page.keyboard.press('Tab')
     assert lock.evaluate("b => b.matches(':focus-visible')")
+    open_shape = lock.locator('svg path').get_attribute('d')
+    assert lock.locator('svg rect').evaluate("r => getComputedStyle(r).fill") == 'none'
     page.keyboard.press('Space')
+    for control in (lock, child_lock):
+        assert control.locator('svg rect').evaluate("r => getComputedStyle(r).fill") != 'none'
+        assert control.locator('svg path').first.get_attribute('d') != open_shape
     assert lock.is_checked() and child_lock.is_disabled() and not child_lock.is_checked()
     assert 'Parent locked' in child_lock.get_attribute('title')
     assert child_lock.inner_text() == '↑off'
