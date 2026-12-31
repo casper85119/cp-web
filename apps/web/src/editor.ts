@@ -4,8 +4,8 @@ import {
   type CollectionObjectOperation,
 } from '@cp-web/application-core'
 import type { FootprintObject, ObjectCollection, ObjectId } from '@cp-web/domain-model'
-import type { Item, Status, Target, Modifiers, PickHandler } from '@cp-web/renderer-2d'
-import { loadSample, project } from './scene.ts'
+import type { PinLabel, Item, Status, Target, Modifiers, PickHandler } from '@cp-web/renderer-2d'
+import { loadSample, pinLabels, project } from './scene.ts'
 import type { Sample } from './samples.ts'
 
 type Edit =
@@ -15,11 +15,11 @@ type Edit =
 
 interface View {
   ready(): boolean
-  accept(items: readonly Item[], selection: Selection): boolean
+  accept(items: readonly Item[], selection: Selection, labels: readonly PinLabel[]): boolean | Status
   fit(): void
   dispose(): void
 }
-type Connect = (items: readonly Item[], report: (status: Status) => void, fail: (reason: string) => void, pick: PickHandler, selection: Selection) => View
+type Connect = (items: readonly Item[], report: (status: Status) => void, fail: (reason: string) => void, pick: PickHandler, selection: Selection, labels: readonly PinLabel[]) => View
 
 function candidate(collection: ObjectCollection, edit: Edit) {
   switch (edit.kind) {
@@ -32,6 +32,8 @@ function candidate(collection: ObjectCollection, edit: Edit) {
 
 type State = Readonly<{
   scene: ReturnType<typeof loadSample>
+  showPins: boolean
+  pinError?: string
   dirty: boolean
   selection: Selection
   status?: Status
@@ -39,8 +41,8 @@ type State = Readonly<{
   rejection?: string
   generation: number
 }>
-function initial(sample: Sample, generation: number): State {
-  return Object.freeze({ scene: loadSample(sample), dirty: false, generation, selection: empty })
+function initial(sample: Sample, generation: number, showPins = true): State {
+  return Object.freeze({ showPins, scene: loadSample(sample, showPins), dirty: false, generation, selection: empty })
 }
 
 export function createEditor(sample: Sample) {
@@ -75,7 +77,7 @@ export function createEditor(sample: Sample) {
   async function connect(load: () => Promise<Connect>) {
     disconnect()
     const token = epoch
-    const { items } = state.scene
+    const { items, labels } = state.scene
     if (!items || state.fatal) return
     try {
       const mount = await load()
@@ -98,7 +100,7 @@ export function createEditor(sample: Sample) {
         const hit = result.kind === 'hit' ? result.target : undefined
         if (hit && !state.scene.items?.some(item => same(item, hit))) return
         select(hit && !keys.altKey ? { id: hit.id } : hit, keys)
-      }, state.selection)
+      }, state.selection, labels)
       if (epoch !== token) return current.dispose()
       view = current
     } catch (error) {
@@ -120,7 +122,7 @@ export function createEditor(sample: Sample) {
     busy = true
     try {
       if (!view.ready()) throw new Error('Renderer not ready')
-      const accepted = view.accept(scene.items, selection)
+      const accepted = view.accept(scene.items, selection, scene.labels)
       if (epoch !== token) return
       if (!accepted) fatal('Renderer failed to draw')
       else publish({ ...state, selection, rejection: undefined })
@@ -155,9 +157,9 @@ export function createEditor(sample: Sample) {
       }
       const target = reconcile(collection, selection)
       projecting = true
-      const next = Object.freeze({ sample: scene.sample, error: undefined, ...project(collection) })
+      const next = Object.freeze({ sample: scene.sample, error: undefined, ...project(collection, state.showPins) })
       if (epoch !== token) throw new Error('Renderer changed')
-      const accepted = current.accept(next.items, target)
+      const accepted = current.accept(next.items, target, next.labels)
       if (!accepted && epoch === token) fatal('Renderer failed to draw')
       if (!accepted || epoch !== token) return { ok: false, error: state.fatal ?? 'Renderer changed' }
       return { ok: true, nextState: { ...state, scene: next, selection: target, dirty: true, rejection: undefined } }
@@ -169,6 +171,28 @@ export function createEditor(sample: Sample) {
   }
   return {
     connect, disconnect, dispatch,
+    setShowPins(showPins: boolean) {
+      const { scene, selection } = state
+      if (busy || state.fatal || showPins === state.showPins || !scene.collection || !view) return
+      if (!view.ready() && (showPins || !state.status?.canHidePins)) return
+      const token = epoch
+      busy = true
+      try {
+        const labels = showPins ? pinLabels(scene.collection, scene.items) : Object.freeze([])
+        const next = Object.freeze({ ...scene, labels })
+        const accepted = view.accept(next.items, selection, next.labels)
+        if (epoch !== token) return
+        if (!accepted) fatal('Renderer failed to draw')
+        else {
+          const status = accepted === true ? state.status : accepted
+          publish({ ...state, scene: next, showPins, status, pinError: undefined }, rejectionOwner)
+        }
+      } catch (reason) {
+        if (epoch === token) publish({ ...state, pinError: String(reason) }, rejectionOwner)
+      } finally {
+        busy = false
+      }
+    },
     finishDraft() { if (!busy) finish?.() },
     bindDraft(callback: () => void) {
       finish = callback
@@ -190,7 +214,7 @@ export function createEditor(sample: Sample) {
       finish?.()
       if (state.dirty && !confirm()) return
       disconnect()
-      publish(initial(next, state.generation + 1))
+      publish(initial(next, state.generation + 1, state.showPins))
     },
   }
 }

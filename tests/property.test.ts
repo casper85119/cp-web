@@ -4,7 +4,7 @@ import { point2D } from '@cp-web/domain-model'
 import { createEditor } from '../apps/web/src/editor.ts'
 import { center, fields, propertySession } from '../apps/web/src/property.ts'
 import type { Row } from '../apps/web/src/scene.ts'
-import type { PickHandler } from '@cp-web/renderer-2d'
+import type { PickHandler, Status } from '@cp-web/renderer-2d'
 
 const field = (row: Row, label: string) => {
   const found = Object.values(fields(row)).flat().find(f => f.label === label)
@@ -273,4 +273,65 @@ test('013-02 cancellation cannot erase a fatal renderer failure', async () => {
   session.cancel()
   expect(e.snapshot()).toBe(before)
   expect(e.snapshot().fatal).toBe('Context lost')
+})
+
+test('PIN AC16–22,25–29 view acceptance is independent of drafts and formal edits', async () => {
+  const { e, change, dispatch, accept, ready } = await setup('Lead 1')
+  const before = e.snapshot()
+  expect(before.showPins).toBe(true)
+  const submit = change('Pin Number', '00 A')
+  expect(e.snapshot().scene.labels?.at(-8)?.text).toBe('1')
+  ready.mockReturnValueOnce(false)
+  e.setShowPins(false)
+  expect(e.snapshot()).toBe(before)
+  e.setShowPins(false)
+  expect(dispatch).not.toHaveBeenCalled()
+  expect(e.snapshot().scene.collection).toBe(before.scene.collection)
+  expect(e.snapshot().selection).toBe(before.selection)
+  expect(e.snapshot().dirty).toBe(false)
+  submit?.()
+  expect(e.snapshot().dirty).toBe(true)
+  expect(e.snapshot().scene.labels).toEqual([])
+  const off = e.snapshot()
+  accept.mockImplementationOnce(() => { throw RangeError('texture') })
+  e.setShowPins(true)
+  expect(e.snapshot().scene).toBe(off.scene)
+  expect(e.snapshot().showPins).toBe(false)
+  expect(e.snapshot().pinError).toContain('texture')
+  e.change('Shape Gallery', () => false)
+  expect(e.snapshot().scene).toBe(off.scene)
+  e.setShowPins(true)
+  expect(e.snapshot().scene.labels?.at(-8)?.text).toBe('00 A')
+  e.setShowPins(false)
+  e.change('Shape Gallery', () => true)
+  expect(e.snapshot().showPins).toBe(false)
+  const fatal = await setup()
+  fatal.accept.mockReturnValueOnce(false)
+  fatal.e.setShowPins(false)
+  expect(fatal.e.snapshot().fatal).toMatch(/draw/)
+})
+
+test('PIN R1 only label recovery can hide pins while unavailable, with one publication', async () => {
+  const editor = createEditor('IC Package')
+  const initial = editor.snapshot()
+  const accept = vi.fn(() => ({ scale: 25, limited: true }))
+  let report!: (status: Status) => void
+  await editor.connect(async () => (_, update) => {
+    report = update
+    return { ready: () => false, accept, fit() {}, dispose() {} }
+  })
+  report({ scale: 25, limited: true, unavailable: 'geometry' })
+  editor.setShowPins(false)
+  expect(accept).not.toHaveBeenCalled()
+  report({ scale: 25, limited: true, unavailable: 'texture', canHidePins: true })
+  const listener = vi.fn()
+  editor.subscribe(listener)
+  editor.setShowPins(false)
+  expect(listener).toHaveBeenCalledTimes(1)
+  expect(accept).toHaveBeenCalledWith(initial.scene.items, initial.selection, [])
+  expect(editor.snapshot().status).toEqual({ scale: 25, limited: true })
+  expect(editor.snapshot().scene.collection).toBe(initial.scene.collection)
+  expect(editor.snapshot().showPins).toBe(false)
+  editor.setShowPins(true)
+  expect(accept).toHaveBeenCalledTimes(1)
 })

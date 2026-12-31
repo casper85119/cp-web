@@ -5,6 +5,7 @@ import { grid, finite, screen, xy, type Camera, type XY } from './camera.ts'
 export * from './camera.ts'
 export * from './hit.ts'
 
+export type PinLabel = Readonly<{ text: string, center: Point2D }>
 export type Target = Readonly<{ id: ObjectId, layerId?: PadstackLayerId }>
 export type Item = Target & Readonly<{
   kind: ObjectKind, type?: LayerType, components: readonly ShapeComponent[], bounds: BoundingBox2D
@@ -52,11 +53,14 @@ export function commands(items: readonly Item[], c: Camera, selection: readonly 
   return [...normal, ...overlay.map(cmd => ({ ...cmd, highlight: true, fill: false }))]
 }
 
-export type Status = { scale: number, cursor?: XY, limited: boolean }
+export type Status = { scale: number, cursor?: XY, limited: boolean, unavailable?: string, canHidePins?: boolean }
 
-export function prepare(items: readonly Item[], camera: Camera, size: XY, selection: readonly Target[] = []) {
+export function prepare(items: readonly Item[], camera: Camera, size: XY, selection: readonly Target[] = [], labels: readonly PinLabel[] = []) {
   if (!(size.x > 0 && size.y > 0)) throw new RangeError('Empty viewport')
   return {
+    labels: labels.map(({ text, center }) => ({
+      text, position: screen(camera, xy(number(center.x), number(center.y)))
+    })),
     boxes: items.map(item => box(item.bounds)),
     lines: grid(camera, size),
     paths: commands(items, camera, selection),
