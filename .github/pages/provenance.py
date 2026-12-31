@@ -124,14 +124,31 @@ def identity(ref):
     rid, attempt = run['id'], run['run_attempt']
     route = f'actions/runs/{rid}'
     jobs = api(f'{route}/attempts/{attempt}/jobs?per_page=100')
-    require(jobs['total_count'] == 2)
-    names = {}
-    for job in jobs['jobs']:
-        require(job['conclusion'] == 'success' and job['run_id'] == rid
-                and job['run_attempt'] == attempt and job['head_sha'] == ref['head'])
-        names[job['name']] = [s['name'] for s in job['steps'] if s['conclusion'] == 'success']
-    require('Built '+ref['head'] in names['static'])
-    tested, = [name[7:] for name in names['verify'] if re.fullmatch('Tested [a-f0-9]{40}', name)]
+    rows = jobs['jobs']
+    require(type(jobs['total_count']) is int and isinstance(rows, list)
+            and jobs['total_count'] == len(rows) == 3)
+    expected = {'verify': ('Tested',), 'browser': ('Browser tested',),
+                'static': ('Built', 'Smoke tested')}
+    require({job['name'] for job in rows} == set(expected), 'rerun all CI jobs')
+    markers = {}
+    for job in rows:
+        require(job['status'] == 'completed' and job['conclusion'] == 'success'
+                and type(job['run_id']) is int and job['run_id'] == rid
+                and type(job['run_attempt']) is int and job['run_attempt'] == attempt
+                and job['head_sha'] == ref['head'] and isinstance(job['steps'], list))
+        for step in job['steps']:
+            name = step['name']
+            require(isinstance(name, str))
+            for label in ('Tested', 'Browser tested', 'Built', 'Smoke tested'):
+                if name == label or name.startswith(label+' '):
+                    require(label in expected[job['name']] and label not in markers
+                            and step['status'] == 'completed' and step['conclusion'] == 'success'
+                            and re.fullmatch(label+' [a-f0-9]{40}', name))
+                    markers[label] = name.split()[-1]
+    require(len(markers) == 4, 'missing CI marker')
+    tested = markers['Tested']
+    require(markers['Browser tested'] == tested
+            and markers['Smoke tested'] == markers['Built'] == ref['head'])
     if ref['pr'] == '0':
         require(tested == ref['head'])
     else:

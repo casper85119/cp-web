@@ -20,6 +20,14 @@ MERGE = 'c'*40
 BRANCH = 'task-012-hit-testing-selection'
 
 
+def successful_jobs(rid, head, tested):
+    return [dict(run_id=rid, run_attempt=1, head_sha=head, name=name, status='completed',
+                 conclusion='success', steps=[dict(name=step, status='completed', conclusion='success')
+                                              for step in steps])
+            for name, steps in [('verify', ['Tested '+tested]), ('browser', ['Browser tested '+tested]),
+                                ('static', ['Built '+head, 'Smoke tested '+head])]]
+
+
 def pull(n=20):
     return dict(number=n, state='open', head=dict(sha=HEAD, ref=BRANCH, repo=dict(id=ci.RID)),
                 base=dict(sha=MAIN, ref='main', repo=dict(id=ci.RID)))
@@ -146,14 +154,12 @@ class Policy(unittest.TestCase):
     @patch('provenance.subprocess.check_output', return_value='blob')
     @patch('provenance.api')
     def test_jobs_and_attempt(self, api, git):
-        jobs = [dict(run_id=5, run_attempt=1, head_sha=HEAD, name=name, conclusion='success',
-                     steps=[dict(name=step,conclusion='success')])
-                for name,step in [('verify','Tested '+MERGE), ('static','Built '+HEAD)]]
+        jobs = successful_jobs(5, HEAD, MERGE)
         def response(path):
             if path.startswith('actions/workflows/'):
                 return dict(total_count=1, workflow_runs=[self.run_data])
             if '/jobs' in path:
-                return dict(total_count=2, jobs=jobs)
+                return dict(total_count=3, jobs=jobs)
             if 'commits/' in path:
                 return dict(parents=[dict(sha=MAIN),dict(sha=HEAD)])
             return dict(sha='blob',behind_by=0)

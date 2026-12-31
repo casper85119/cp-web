@@ -63,3 +63,53 @@ Variables 是各 Run 的設定快照。修改本身不保證觸發 Workflow，�
 - main 等待時沿用已確認的 Production，可獨立清除 API 確認已關閉的 Preview。首次沒有已確認版本時跳過部署，不確認任何快照。驗證失敗的基準不可用來發布。
 - CI 完成但未成功、歷史不完整或有歧義、未知狀態、必要 Artifact 缺失或驗證錯誤，都會使本輪失敗。其他目標仍可獨立處理。部署前分別核對當次 Publisher Run 與 Artifact，以及可信 main 和 checkout。PR 關閉時 Run Head 可與 main 不同。refs、快照、部署及 HTTP 錯誤仍會阻擋確認。
 - 正常等待由 CI 完成事件或每六小時排程重新核對。真正失敗依「異常與復原」處理，後續成功不改寫先前失敗紀錄。通知政策不變。
+
+## Browser acceptance V3.4
+
+### TD01 來源與重現
+
+依 Owner 提供的 ChatGPT 獨立來源審查，採用 [actions/setup-python v6.3.0](https://github.com/actions/setup-python/commit/ece7cb06caefa5fff74198d8649806c4678c61a1)（Node 24）。審查涵蓋 action.yml、package.json、setup-python.ts、find-python.ts、install-python.ts、utils.ts、cache-save.ts、編譯入口存在性與官方 Python Versions Manifest。Codex 未自行重做該審查。範圍不含完整供應鏈稽核或實際 CI 可用性。僅 browser/static 使用，contents 唯讀，無額外憑證、cache、預發行版或版本替代。
+
+Linux x64、Node 24、CPython 3.12.14。核准的 Python 版本支援 Playwright 1.56.0 及固定 wheel，管理 Chromium Headless Shell 141.0.7390.37（1194）。Ubuntu runner 映像、字型與系統套件會變動，檢查報告的 OS、映像版本與 GPU。SwiftShader 測試不涵蓋實體 GPU、真實 IME、實機觸控或其他瀏覽器。
+
+```bash
+set -e
+python3.12 -m venv /tmp/cp-browser
+source /tmp/cp-browser/bin/activate
+python3 -c 'import platform; assert platform.python_version() == "3.12.14"'
+python3 -m pip install --only-binary=:all: -r tests/browser-requirements.txt
+python3 -m playwright install --with-deps chromium --only-shell
+npm ci
+npm run verify
+python3 -B -m unittest discover -s .github/pages
+npm run test:browser
+export CP_SHA=$(git rev-parse HEAD)
+for CP_PR in 0 31; do
+  export CP_PR
+  npm run build
+  python3 -B .github/pages/site_files.py
+  python3 -B tests/browser_runner.py --smoke
+done
+unset CP_PR CP_SHA
+git diff --check
+git diff --cached --check
+```
+
+系統依賴已備妥時本機可省略 --with-deps。31 為本機示例，驗收代入實際 PR 編號。每次重建 dist，Production 掛載 /cp-web/，Preview 掛載 /cp-web/previews/pr-N/。本機 HTTP 不代表 CDN。摘要取逐檔 SHA-256 對照表按檔名排序、無空白 JSON 的 SHA-256。smoke 使用同一組驗證後的原始檔案，核對測試後磁碟摘要，無攔截或注入。一般問題同根因最多三輪，記錄修正及重測，環境或權限受阻立即停下，不放寬版本或安全檢查。
+
+### 驗收與復原
+
+| AC | 核對位置 |
+|---|---|
+| 01–04 | tests/browser_runner.py、browser_session.py、.github/pages/test_browser_gate.py Runner。tests/ 下 editor、property、pins、create 各測 DPR 1/2，pins-recovery 測 1→2、材質上限及繪製失敗，quick-controls 與 filter 維持 DPR 1，filter 含觸控模擬。檔名均以 -browser.py 結尾。 |
+| 05 | tests/static_server.py、smoke-browser.py、.github/pages/site_files.py。兩種建置各測 DPR 1/2。 |
+| 06–09 | .github/workflows/ci.yml、test_browser_gate.py、test_pages.py Policy、test_round1.py 的跨目標測試。 |
+| 10–12 | .github/pages/test_pages.py、test_round1.py、test_authorization.py 與 BrowserGate 的歷史快照拒絕案例。 |
+| 13–16 | Runner、CI workflow、兩份手冊及完整本機回歸。 |
+| 17–19 | 真實 CI、獨立審查、Owner 審閱與合併後查核，最後由 014B 驗證新 Preview。 |
+
+verify 與 browser 測試同一 GITHUB_SHA，PR 為 synthetic merge。static 等兩者成功後測 exact head，main 則三者同 SHA。fork 不發布。核對 browser-evidence 與 smoke-evidence 的 run、attempt、report.json、各項 test.log、server.log、可取得的失敗截圖與兩張 smoke 圖。本機見 browser-evidence/。失敗時盡力上傳，未執行的階段查 Actions 日誌。禁止加入秘密、環境變數傾印或私人資料。診斷不進 static ZIP，Publisher 不執行或信任診斷。
+
+可信 main 只從指定 attempt API 接受完整三個成功 jobs，逐一比對唯一 Tested、Browser tested、Built、Smoke tested 與原有來源條件。缺證據、混合 attempt 或版本不符時停止驗收，排除問題後重跑全部 CI jobs。既有 confirmed 快照只可保留及清理，沿用原 schema、Pending、Stale、kill switch 與上述復原程序。回復須經審查 PR 及完整驗證，禁止直接部署。
+
+BOOT-D01 A 僅限本 PR。舊 main 僅接受兩個 jobs 及相同 CI blob，預期拒絕 Preview。不得偽造 Ready。獨立審查核對 exact head/base/run/attempt，Owner 審閱完整 CI、exact head 無注入 smoke 操作證據及安全限制後另行授權人工 Merge。合併後查 main CI、新 Publisher、HTTP version、manifest 與 cleanup。待正常 014B PR 真實通過新 gate 並取得 exact Preview Ready 才能使用精簡 Demo，否則保留人工驗收並停止交付。

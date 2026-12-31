@@ -7,9 +7,9 @@
 cp-web 是開發初期的雲端 EDA Footprint 繪製與檢查工具。產品需求見 `PRD.md`。
 
 - 根目錄使用 npm Workspaces，涵蓋 `apps/*` 與 `packages/*`。前端為 `apps/web`，採用 TypeScript、React、Vite 與 ESLint，提供唯讀 Geometry Viewer。
-- 根目錄已導入 Vitest。renderer-2d 使用 PixiJS v8，瀏覽器驗證另以 Chromium 與 WebGL 執行。NestJS、Three.js 與 Playwright 尚在規劃中。開發前請核對根目錄及相關工作區的 `package.json`。
+- 根目錄已導入 Vitest。renderer-2d 使用 PixiJS v8，瀏覽器驗證另以 Chromium 與 WebGL 執行。Python Playwright 僅供驗收測試，NestJS、Three.js 尚在規劃中。開發前請核對根目錄及相關工作區的 `package.json`。
 
-## Development Workflow V3
+## Development Workflow V3.4
 
 每次完整閱讀本檔共通規範。依任務指定的 Required Reading 查閱相依章節、設定、原始碼及測試。數值任務仍須完整閱讀 NUMERICAL_SPEC.md。依人工核准的風險分級執行，保留下列 Git、驗證及授權規則。
 
@@ -127,3 +127,9 @@ P40 適用值域、各類容差、其餘 Undo / Redo 範圍與歷史管理、匯
 ## TASK-014A Object Create
 
 - 遵守 [Frozen Spec](docs/tasks/TASK-014A.md) 與 OBJECT_MODEL_SPEC §20。沿用 TASK-013D 腳號契約及環境輸入精度。新增與單選新物件須在同一 Editor 交易及同一畫面接受，禁止另行選取或自動 Fit。更新及移除沿用既有選取協調。
+
+## TASK-INFRA-005 與 V3.4
+
+- L3 先取指定 commit 文件原始位元組，比對 SHA-256、blob、遠端基準與授權。依 [Frozen Spec](docs/tasks/TASK-INFRA-005.md) §5 逐一核對 Required Reading。基準、規格、雜湊、重大架構、權限或無法排除的環境問題須停止回報。一般實作、型別、Lint、單元及瀏覽器問題同根因最多三輪，記錄原因、修正及重驗。禁止弱化測試、改安全設定或掩蓋失敗。
+- 按[發布手冊](docs/pages.md#browser-acceptance-v34)安裝固定測試環境。保留 npm ci、npm run verify，另跑 python3 -B -m unittest discover -s .github/pages、npm run test:browser、兩次獨立正式 build smoke、git diff --check 與 git diff --cached --check。不得用 -O。全通過才推送與開 PR。審查核對完整身分、CI 及證據，分支或基準改變後重驗。
+- BOOT-D01 A 僅適用 INFRA-005。預期舊 Gate 拒絕，不得繞過、宣稱 Preview Ready 或手動部署。Owner 審閱後才可由人工合併。014B 真實新 Gate 通過前保留原人工驗收。
